@@ -1,132 +1,158 @@
 #!/usr/bin/env python3
-"""Download NCDEX futures / spot / clearing data for Jeera (Unjha), Turmeric, Coriander.
-Keeps only rows for those commodities and appends them to data/<dataset>.json.
+"""Collect NCDEX futures (and later spot / clearing) data for Jeera (Unjha), Turmeric, Coriander.
 
-  python fetch.py                    # today (IST), weekdays only
-  python fetch.py --date 2026-12-09  # one past day
-  python fetch.py --days 30          # backfill the last 30 days
+Each run downloads the full table for every contract (expiry) and merges it into data/<dataset>.json,
+so history builds up and re-running is always safe.
+
+  python fetch.py
 """
-import argparse, io, json, re, sys, time, datetime as dt
+import io, json, re, sys, time, html, datetime as dt
 from pathlib import Path
-import requests, pandas as pd
+import requests
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / "data"
 IST = dt.timezone(dt.timedelta(hours=5, minutes=30))
-HEADERS = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124 Safari/537.36",
-           "Referer": "https://www.ncdex.com/"}
+UA = {"User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36",
+      "Accept-Language": "en-IN,en;q=0.9"}
 
-def fmt(s, d, symbol=""):
-    return (s.replace("{DD}", f"{d:%d}").replace("{MM}", f"{d:%m}").replace("{YYYY}", f"{d:%Y}")
-             .replace("{YY}", f"{d:%y}").replace("{MON}", f"{d:%b}").replace("{SYMBOL}", symbol))
+# NCDEX field name -> column heading shown on the website (order = table order)
+FIELDS = [("symbol", "Product Name"), ("expiry_date", "Expiry Date"), ("date", "Date"),
+          ("prev_close", "Prev. Close Price"), ("price_open", "Open Price"), ("price_high", "High Price"),
+          ("price_low", "Low Price"), ("price_close", "Close Price"), ("price_vol", "Volume"),
+          ("open_int", "Open Interest"), ("tot_traded_value", "Traded Value"), ("mkt_type", "Delivery Center")]
 
-def download(ds, d, symbol=""):
-    url = fmt(ds["url"], d, symbol)
-    form = {k: fmt(v, d, symbol) for k, v in ds.get("form", {}).items()}
-    for i in range(3):
-        try:
-            if ds.get("method", "GET").upper() == "POST":
-                r = requests.post(url, data=form, headers=HEADERS, timeout=60)
-            else:
-                r = requests.get(url, headers=HEADERS, timeout=60)
-            if r.status_code == 200 and r.content:
-                return r
-            if r.status_code in (403, 404):
-                print(f"  {r.status_code} for {url}"); return None
-        except requests.RequestException as e:
-            print(f"  network error: {e}", file=sys.stderr)
-        time.sleep(3 * (i + 1))
+def strip_tags(s):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", str(s)))).strip()
+
+def parse_date(s):
+    for f in ("%d-%b-%Y", "%d-%m-%Y", "%Y-%m-%d"):
+        try: return dt.datetime.strptime(s.strip(), f).date()
+        except Exception: pass
     return None
 
-def to_frames(content, fmt_):
-    if fmt_ == "csv":
-        for enc in ("utf-8-sig", "latin-1"):
-            try: return [pd.read_csv(io.BytesIO(content), dtype=str, encoding=enc, skip_blank_lines=True)]
-            except Exception: pass
-        return []
-    if fmt_ in ("xls", "xlsx"):
-        return list(pd.read_excel(io.BytesIO(content), dtype=str, sheet_name=None).values())
-    if fmt_ == "html":
-        return pd.read_html(io.StringIO(content.decode("utf-8", "ignore")))
-    if fmt_ == "pdf":
-        import pdfplumber
-        out = []
-        with pdfplumber.open(io.BytesIO(content)) as pdf:
-            for page in pdf.pages:
-                for t in page.extract_tables() or []:
-                    rows = [[(c or "").strip() for c in r] for r in t if any(c for c in r)]
-                    if len(rows) > 1: out.append(pd.DataFrame(rows[1:], columns=rows[0]))
-        return out
-    return []
+def get_token(sess, page_url):
+    r = sess.get(page_url, headers=UA, timeout=60)
+    r.raise_for_status()
+    m = (re.search(r'<meta[^>]+name=["\']csrf-token["\'][^>]+content=["\']([^"\']+)', r.text)
+         or re.search(r'content=["\']([^"\']+)["\'][^>]+name=["\']csrf-token["\']', r.text)
+         or re.search(r'name=["\']_token["\'][^>]+value=["\']([^"\']+)', r.text))
+    if not m:
+        raise RuntimeError("could not find the security token on " + page_url)
+    return m.group(1)
 
-def match_commodity(row_text, commodities):
-    text = row_text.upper()
-    pairs = sorted(((k.upper(), c["id"]) for c in commodities for k in c["keywords"]), key=lambda x: -len(x[0]))
-    for k, cid in pairs:
-        if k in text: return cid
-    return None
+def candidate_expiries(ds):
+    today = dt.datetime.now(IST).date()
+    out, seen = [], set()
+    for off in range(-ds.get("months_back", 12), ds.get("months_ahead", 8) + 1):
+        y, m = divmod(today.year * 12 + today.month - 1 + off, 12)
+        d = dt.date(y, m + 1, ds.get("expiry_day", 20))
+        out.append(d.strftime("%d-%b-%Y")); seen.add(out[-1])
+    out += [e for e in ds.get("extra_expiries", []) if e not in seen]
+    return out
 
-def clean(df):
-    df = df.copy()
-    df.columns = [re.sub(r"\s+", " ", str(c)).strip() for c in df.columns]
-    df = df.loc[:, ~df.columns.str.match(r"^Unnamed")]
-    return df.fillna("").astype(str).apply(lambda s: s.str.strip())
+def fetch_contract(sess, ds, token, symbol, expiry):
+    keys = [k for k, _ in FIELDS]
+    rows, start, length = [], 0, 500
+    while True:
+        form = {"draw": "1", "start": str(start), "length": str(length),
+                "search[value]": "", "search[regex]": "false",
+                "_token": token, "instr_name": ds["instr_name"], "symbol": symbol, "expiry_date": expiry}
+        for i, k in enumerate(keys):
+            form.update({f"columns[{i}][data]": k, f"columns[{i}][name]": "",
+                         f"columns[{i}][searchable]": "true", f"columns[{i}][orderable]": "true",
+                         f"columns[{i}][search][value]": "", f"columns[{i}][search][regex]": "false"})
+        hdr = {**UA, "X-CSRF-TOKEN": token, "X-Requested-With": "XMLHttpRequest",
+               "Referer": ds["page_url"], "Origin": "https://www.ncdex.com", "Accept": "application/json, text/javascript, */*; q=0.01"}
+        r = sess.post(ds["post_url"], data=form, headers=hdr, timeout=60)
+        if r.status_code == 419:
+            raise PermissionError("token expired")
+        r.raise_for_status()
+        js = r.json()
+        chunk = js.get("data", [])
+        rows += chunk
+        total = int(js.get("recordsFiltered", js.get("recordsTotal", len(rows))) or 0)
+        start += length
+        if not chunk or start >= total:
+            return rows
 
-def load_store(path):
-    return json.loads(path.read_text()) if path.exists() else {"columns": [], "rows": []}
+def run_datatable(cfg, ds):
+    sess = requests.Session()
+    token = get_token(sess, ds["page_url"])
+    out, errors, empty = [], 0, 0
+    for c in cfg["commodities"]:
+        got = 0
+        for exp in candidate_expiries(ds):
+            for attempt in range(3):
+                try:
+                    recs = fetch_contract(sess, ds, token, c["symbol"], exp)
+                    break
+                except PermissionError:
+                    token = get_token(sess, ds["page_url"]); recs = None
+                except Exception as e:
+                    print(f"  {c['id']} {exp}: {e}", file=sys.stderr); recs = None; errors += 1; time.sleep(2)
+            if not recs:
+                empty += 1; continue
+            for rec in recs:
+                row = {"_commodity": c["id"]}
+                for k, label in FIELDS:
+                    row[label] = strip_tags(rec.get(k, ""))
+                for k, v in rec.items():                     # keep any extra fields NCDEX adds
+                    if k not in dict(FIELDS): row[k] = strip_tags(v)
+                d = parse_date(row.get("Date", ""))
+                row["_date"] = d.isoformat() if d else ""
+                out.append(row); got += 1
+            time.sleep(0.5)
+        print(f"[{ds['id']}] {c['name']}: {got} rows")
+    print(f"[{ds['id']}] {len(out)} rows total, {empty} empty expiries, {errors} errors")
+    return out
 
-def run_day(cfg, d):
-    for ds in cfg["datasets"]:
-        if not ds.get("enabled") or ds["url"] == "FILL-ME":
-            continue
-        per_symbol = "{SYMBOL}" in ds["url"] or "{SYMBOL}" in json.dumps(ds.get("form", {}))
-        targets = cfg["commodities"] if per_symbol else [None]
-        new_rows, cols = [], []
-        for c in targets:
-            r = download(ds, d, c["symbol"] if c else "")
-            if not r:
-                print(f"[{ds['id']}] nothing for {d} {c['id'] if c else ''}"); continue
-            for df in to_frames(r.content, ds.get("format", "csv")):
-                df = clean(df)
-                for rec in df.to_dict("records"):
-                    cid = c["id"] if c else match_commodity(" ".join(rec.values()), cfg["commodities"])
-                    if not cid: continue
-                    row = {"_commodity": cid, "_date": d.isoformat(), **rec}
-                    new_rows.append(row)
-                    for k in rec:
-                        if k not in cols: cols.append(k)
-        if not new_rows:
-            continue
-        path = DATA / f"{ds['id']}.json"
-        store = load_store(path)
-        for k in cols:
-            if k not in store["columns"]: store["columns"].append(k)
-        seen = {json.dumps(r, sort_keys=True) for r in store["rows"]}
-        added = 0
-        for r in new_rows:
-            key = json.dumps(r, sort_keys=True)
-            if key not in seen: store["rows"].append(r); seen.add(key); added += 1
-        store["name"] = ds["name"]
-        path.write_text(json.dumps(store, ensure_ascii=False))
-        print(f"[{ds['id']}] {d}: +{added} rows")
+def run_file(cfg, ds):
+    import pandas as pd
+    if ds["url"] == "FILL-ME": return []
+    r = requests.get(ds["url"], headers=UA, timeout=60); r.raise_for_status()
+    df = pd.read_csv(io.BytesIO(r.content), dtype=str).fillna("")
+    today = dt.datetime.now(IST).date().isoformat()
+    out = []
+    for rec in df.to_dict("records"):
+        text = " ".join(rec.values()).upper()
+        cid = next((c["id"] for c in cfg["commodities"] for k in c["keywords"] if k in text), None)
+        if cid: out.append({"_commodity": cid, "_date": today, **rec})
+    return out
 
-def write_index(cfg):
-    idx = {"updated": dt.datetime.now(IST).isoformat(timespec="seconds"),
-           "commodities": [{"id": c["id"], "name": c["name"]} for c in cfg["commodities"]],
-           "datasets": [{"id": p.stem, "name": load_store(p).get("name", p.stem)}
-                        for p in sorted(DATA.glob("*.json")) if p.stem != "index"]}
-    (DATA / "index.json").write_text(json.dumps(idx, indent=1))
+def merge(path, name, new_rows):
+    store = json.loads(path.read_text()) if path.exists() else {"columns": [], "rows": []}
+    for r in new_rows:
+        for k in r:
+            if not k.startswith("_") and k not in store["columns"]: store["columns"].append(k)
+    ident = lambda r: (r["_commodity"], r.get("Expiry Date", ""), r["_date"]) if r.get("Expiry Date") else json.dumps(r, sort_keys=True)
+    index = {ident(r): r for r in store["rows"]}
+    before = len(index)
+    for r in new_rows:
+        index[ident(r)] = r                                  # newer data replaces older
+    store["rows"] = list(index.values()); store["name"] = name
+    path.write_text(json.dumps(store, ensure_ascii=False))
+    return len(index) - before
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--date"); ap.add_argument("--days", type=int)
-    a = ap.parse_args()
     cfg = json.loads((ROOT / "sources.json").read_text()); DATA.mkdir(exist_ok=True)
-    today = dt.datetime.now(IST).date()
-    days = [dt.date.fromisoformat(a.date)] if a.date else [today - dt.timedelta(n) for n in range(a.days or 1)][::-1]
-    for d in days:
-        if d.weekday() >= 5: print(f"{d}: weekend, skipped"); continue
-        run_day(cfg, d)
-    write_index(cfg)
+    failed = False
+    for ds in cfg["datasets"]:
+        if not ds.get("enabled"): continue
+        try:
+            rows = run_datatable(cfg, ds) if ds.get("type") == "datatable" else run_file(cfg, ds)
+        except Exception as e:
+            print(f"[{ds['id']}] FAILED: {e}", file=sys.stderr); failed = True; continue
+        if rows:
+            print(f"[{ds['id']}] +{merge(DATA / (ds['id'] + '.json'), ds['name'], rows)} new rows saved")
+        else:
+            print(f"[{ds['id']}] no rows returned")
+    idx = {"updated": dt.datetime.now(IST).isoformat(timespec="seconds"),
+           "commodities": [{"id": c["id"], "name": c["name"]} for c in cfg["commodities"]],
+           "datasets": [{"id": p.stem, "name": json.loads(p.read_text()).get("name", p.stem)}
+                        for p in sorted(DATA.glob("*.json")) if p.stem != "index"]}
+    (DATA / "index.json").write_text(json.dumps(idx, indent=1))
+    if failed: sys.exit(1)
 
 if __name__ == "__main__":
     main()
