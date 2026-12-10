@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-10T18:10:46+05:30",
+ "updated": "2026-12-10T18:30:39+05:30",
  "commodities": [
   {
    "id": "JEERA",
@@ -14,5 +14,10 @@
    "name": "Coriander"
   }
  ],
- "datasets": []
+ "datasets": [
+  {
+   "id": "futures",
+   "name": "Futures prices"
+  }
+ ]
 }
