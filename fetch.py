@@ -31,6 +31,9 @@ def parse_date(s):
         except Exception: pass
     return None
 
+class Rejected(Exception):
+    pass
+
 def get_token(sess, page_url):
     r = sess.get(page_url, headers=UA, timeout=60)
     r.raise_for_status()
@@ -67,6 +70,8 @@ def fetch_contract(sess, ds, token, symbol, expiry):
         r = sess.post(ds["post_url"], data=form, headers=hdr, timeout=60)
         if r.status_code == 419:
             raise PermissionError("token expired")
+        if r.status_code >= 500 or r.status_code in (400, 401, 403, 404, 422):
+            raise Rejected(f"HTTP {r.status_code}: {strip_tags(r.text)[:200] or '(empty reply)'}")
         r.raise_for_status()
         js = r.json()
         chunk = js.get("data", [])
@@ -79,16 +84,23 @@ def fetch_contract(sess, ds, token, symbol, expiry):
 def run_datatable(cfg, ds):
     sess = requests.Session()
     token = get_token(sess, ds["page_url"])
-    out, errors, empty = [], 0, 0
+    out, errors, empty, rejected, shown = [], 0, 0, 0, 0
+    tried = 0
     for c in cfg["commodities"]:
         got = 0
         for exp in candidate_expiries(ds):
+            tried += 1
             for attempt in range(3):
                 try:
                     recs = fetch_contract(sess, ds, token, c["symbol"], exp)
                     break
                 except PermissionError:
                     token = get_token(sess, ds["page_url"]); recs = None
+                except Rejected as e:               # NCDEX refused this contract: do not retry
+                    rejected += 1; recs = None
+                    if shown < 3:
+                        print(f"  {c['id']} {exp}: NCDEX said {e}", file=sys.stderr); shown += 1
+                    break
                 except Exception as e:
                     print(f"  {c['id']} {exp}: {e}", file=sys.stderr); recs = None; errors += 1; time.sleep(2)
             if not recs:
@@ -104,7 +116,9 @@ def run_datatable(cfg, ds):
                 out.append(row); got += 1
             time.sleep(0.5)
         print(f"[{ds['id']}] {c['name']}: {got} rows")
-    print(f"[{ds['id']}] {len(out)} rows total, {empty} empty expiries, {errors} errors")
+    print(f"[{ds['id']}] {len(out)} rows total, {empty} empty expiries ({rejected} refused by NCDEX), {errors} errors")
+    if not out and tried and rejected == tried:
+        raise RuntimeError("NCDEX refused every request. The request format probably differs from the browser's; send the Payload 'View source' text.")
     return out
 
 def run_file(cfg, ds):
