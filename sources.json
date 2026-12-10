@@ -1,0 +1,55 @@
+{
+  "_help": "Fill in each dataset's 'url' once. Placeholders: {DD} {MM} {YYYY} {YY} {MON} {SYMBOL}. 'format' is csv, xls, html or pdf. Use \"method\":\"POST\" with a \"form\" object if the NCDEX download button sends a form. Set \"enabled\": true when ready.",
+  "commodities": [
+    {
+      "id": "JEERA",
+      "name": "Jeera (Unjha)",
+      "symbol": "JEERAUNJHA",
+      "keywords": [
+        "JEERAUNJHA",
+        "JEERA"
+      ]
+    },
+    {
+      "id": "TURMERIC",
+      "name": "Turmeric",
+      "symbol": "TMCFGRNZM",
+      "keywords": [
+        "TMCFGRNZM",
+        "TURMERIC"
+      ]
+    },
+    {
+      "id": "CORIANDER",
+      "name": "Coriander",
+      "symbol": "DHANIYA",
+      "keywords": [
+        "DHANIYA",
+        "CORIANDER"
+      ]
+    }
+  ],
+  "datasets": [
+    {
+      "id": "futures",
+      "name": "Futures prices",
+      "url": "FILL-ME",
+      "format": "csv",
+      "enabled": false
+    },
+    {
+      "id": "spot",
+      "name": "Spot prices",
+      "url": "FILL-ME",
+      "format": "csv",
+      "enabled": false
+    },
+    {
+      "id": "clearing",
+      "name": "Clearing published data",
+      "url": "FILL-ME",
+      "format": "csv",
+      "enabled": false
+    }
+  ]
+}

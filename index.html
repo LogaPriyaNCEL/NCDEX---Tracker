@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NCDEX spices: Jeera (Unjha), Turmeric, Coriander</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="Table viewer for NCDEX futures prices, spot prices and clearing data for Jeera (Unjha), Turmeric and Coriander. Field names run down the left side, dates across the top. Looks like a trader's ledger.">
+<style>
+:root{--bg:#f5f2e9;--panel:#fffdf7;--ink:#222;--mute:#6b6a60;--line:#d8d3c2;--head:#e8e2cf;--accent:#8a4b12;--side:#f0ead7}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17150f;--panel:#201d15;--ink:#ece7d6;--mute:#a09a86;--line:#383425;--head:#2c2819;--accent:#e2a456;--side:#292517}}
+*{box-sizing:border-box}html{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+header{padding:24px clamp(14px,4vw,40px) 14px;border-bottom:2px solid var(--ink)}
+h1{margin:0;font:700 clamp(24px,4vw,36px)/1.1 Georgia,serif}
+.sub{margin:4px 0 0;color:var(--mute)}
+.controls{padding:14px clamp(14px,4vw,40px);display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center}
+.group{display:flex;gap:6px;flex-wrap:wrap}
+.group button,.act{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 14px;border-radius:999px;cursor:pointer;font:inherit}
+.group button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.act{border-radius:4px;color:var(--accent)}
+.wrap{padding:0 clamp(14px,4vw,40px) 40px}
+.meta{color:var(--mute);font-size:13px;margin:4px 0 10px}
+.scroll{overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--panel);max-height:75vh}
+table{border-collapse:separate;border-spacing:0;font-size:13.5px;font-variant-numeric:tabular-nums;min-width:100%}
+th,td{padding:6px 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;text-align:right}
+thead th{position:sticky;top:0;background:var(--head);z-index:2;font-weight:600}
+tbody th{position:sticky;left:0;background:var(--side);text-align:left;font-weight:600;z-index:1}
+thead th:first-child{left:0;z-index:3;text-align:left}
+td.t{text-align:left}
+.empty{padding:50px 0;color:var(--mute);max-width:56ch}
+</style>
+</head>
+<body>
+<header><h1>NCDEX spices</h1><p class="sub">Jeera (Unjha), Turmeric and Coriander. Futures, spot and clearing data, updated every weekday.</p></header>
+<div class="controls">
+  <div class="group" id="ds" role="group" aria-label="Data set"></div>
+  <div class="group" id="cm" role="group" aria-label="Commodity"></div>
+  <button class="act" id="flip">Flip table</button>
+  <button class="act" id="csv">Download CSV</button>
+</div>
+<div class="wrap"><div class="meta" id="meta"></div><div id="view"><p class="empty">Loading…</p></div></div>
+<script>
+const $=s=>document.querySelector(s);
+let IDX,STORE=null,ds=null,cm=null,flipped=false,CUR=null;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fd=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+async function init(){
+  try{IDX=await (await fetch("data/index.json?t="+Date.now())).json()}catch(e){
+    $("#view").innerHTML='<p class="empty">No data yet. After the first successful daily run, the tables appear here. Open this page through your GitHub Pages address, not as a downloaded file.</p>';return}
+  if(!IDX.datasets.length){$("#view").innerHTML='<p class="empty">The first run has not collected any rows yet. Check that sources.json has the NCDEX download addresses and that each dataset is set to "enabled": true.</p>';return}
+  $("#ds").innerHTML=IDX.datasets.map(d=>`<button data-v="${d.id}">${esc(d.name)}</button>`).join("");
+  $("#cm").innerHTML=IDX.commodities.map(c=>`<button data-v="${c.id}">${esc(c.name)}</button>`).join("");
+  $("#ds").onclick=e=>{const b=e.target.closest("button");if(b)setDs(b.dataset.v)};
+  $("#cm").onclick=e=>{const b=e.target.closest("button");if(b){cm=b.dataset.v;render()}};
+  $("#flip").onclick=()=>{flipped=!flipped;render()};
+  $("#csv").onclick=csv;
+  cm=IDX.commodities[0].id; setDs(IDX.datasets[0].id);
+}
+async function setDs(id){ds=id;STORE=await (await fetch(`data/${id}.json?t=${Date.now()}`)).json();render()}
+function render(){
+  document.querySelectorAll("#ds button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===ds));
+  document.querySelectorAll("#cm button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===cm));
+  const rows=STORE.rows.filter(r=>r._commodity===cm);
+  if(!rows.length){CUR=null;$("#meta").textContent="";$("#view").innerHTML='<p class="empty">No rows for this commodity in this data set yet.</p>';return}
+  const skip=new Set(["_commodity","_date"]);
+  const cols=STORE.columns;
+  const dateCol=cols.find(c=>/^(date|trade ?date|business ?date)$/i.test(c));
+  const kCol=cols.find(c=>/expiry|contract|maturity|delivery ?(month|date)/i.test(c)&&c!==dateCol);
+  const fields=cols.filter(c=>c!==dateCol&&c!==kCol);
+  const keyOf=r=>r._date+"|"+(kCol?r[kCol]:"");
+  const keys=[...new Set(rows.map(keyOf))].sort((a,b)=>b.localeCompare(a));
+  const byKey={};rows.forEach(r=>{(byKey[keyOf(r)]=byKey[keyOf(r)]||r)});
+  const label=k=>{const [d,c]=k.split("|");return fd(d)+(c?` · ${c}`:"")};
+  let head,body;
+  if(!flipped){
+    head=["",...keys.map(label)];
+    body=fields.map(f=>[f,...keys.map(k=>byKey[k][f]??"")]);
+  }else{
+    head=["Date"+(kCol?" · "+kCol:""),...fields];
+    body=keys.map(k=>[label(k),...fields.map(f=>byKey[k][f]??"")]);
+  }
+  CUR={head,body};
+  $("#meta").textContent=`${IDX.datasets.find(d=>d.id===ds).name} · ${IDX.commodities.find(c=>c.id===cm).name} · ${keys.length} ${kCol?"date and contract":"date"} column(s) · updated ${new Date(IDX.updated).toLocaleString("en-IN")}`;
+  $("#view").innerHTML=`<div class="scroll"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body.map(r=>`<tr><th>${esc(r[0])}</th>${r.slice(1).map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function csv(){
+  if(!CUR)return;const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const t=[CUR.head,...CUR.body].map(r=>r.map(q).join(",")).join("\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=`ncdex_${ds}_${cm}.csv`;a.click();
+}
+init();
+</script>
+</body>
+</html>
