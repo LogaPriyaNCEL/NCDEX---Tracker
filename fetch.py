@@ -60,6 +60,7 @@ def fetch_contract(sess, ds, token, symbol, expiry):
     while True:
         form = {"draw": "1", "start": str(start), "length": str(length),
                 "search[value]": "", "search[regex]": "false",
+                "order[0][column]": "2", "order[0][dir]": "desc",
                 "_token": token, "instr_name": ds["instr_name"], "symbol": symbol, "expiry_date": expiry}
         for i, k in enumerate(keys):
             form.update({f"columns[{i}][data]": k, f"columns[{i}][name]": "",
