@@ -1,55 +1,27 @@
 {
-  "_help": "Fill in each dataset's 'url' once. Placeholders: {DD} {MM} {YYYY} {YY} {MON} {SYMBOL}. 'format' is csv, xls, html or pdf. Use \"method\":\"POST\" with a \"form\" object if the NCDEX download button sends a form. Set \"enabled\": true when ready.",
+  "_help": "Futures is ready (found from the NCDEX page). Spot and Clearing are switched off until their addresses are found. Edit symbol codes here if NCDEX renames a product.",
   "commodities": [
-    {
-      "id": "JEERA",
-      "name": "Jeera (Unjha)",
-      "symbol": "JEERAUNJHA",
-      "keywords": [
-        "JEERAUNJHA",
-        "JEERA"
-      ]
-    },
-    {
-      "id": "TURMERIC",
-      "name": "Turmeric",
-      "symbol": "TMCFGRNZM",
-      "keywords": [
-        "TMCFGRNZM",
-        "TURMERIC"
-      ]
-    },
-    {
-      "id": "CORIANDER",
-      "name": "Coriander",
-      "symbol": "DHANIYA",
-      "keywords": [
-        "DHANIYA",
-        "CORIANDER"
-      ]
-    }
+    {"id": "JEERA",     "name": "Jeera (Unjha)", "symbol": "JEERAUNJHA", "keywords": ["JEERAUNJHA", "JEERA"]},
+    {"id": "TURMERIC",  "name": "Turmeric",      "symbol": "TMCFGRNZM",  "keywords": ["TMCFGRNZM", "TURMERIC"]},
+    {"id": "CORIANDER", "name": "Coriander",     "symbol": "DHANIYA",    "keywords": ["DHANIYA", "CORIANDER"]}
   ],
   "datasets": [
     {
-      "id": "futures",
-      "name": "Futures prices",
-      "url": "FILL-ME",
-      "format": "csv",
-      "enabled": false
+      "id": "futures", "name": "Futures prices", "type": "datatable", "enabled": true,
+      "page_url": "https://www.ncdex.com/markets/futureprices",
+      "post_url": "https://www.ncdex.com/futureprices/get_data",
+      "instr_name": "FUTCOM",
+      "expiry_day": 20, "months_back": 12, "months_ahead": 8,
+      "extra_expiries": []
     },
     {
-      "id": "spot",
-      "name": "Spot prices",
-      "url": "FILL-ME",
-      "format": "csv",
-      "enabled": false
+      "id": "spot", "name": "Spot prices", "type": "datatable", "enabled": false,
+      "page_url": "https://www.ncdex.com/markets/spotprices",
+      "post_url": "FILL-ME", "instr_name": "FILL-ME"
     },
     {
-      "id": "clearing",
-      "name": "Clearing published data",
-      "url": "FILL-ME",
-      "format": "csv",
-      "enabled": false
+      "id": "clearing", "name": "Clearing published data", "type": "file", "enabled": false,
+      "url": "FILL-ME", "format": "csv"
     }
   ]
 }
