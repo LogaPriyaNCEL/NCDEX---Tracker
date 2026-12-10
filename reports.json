@@ -1,0 +1,18 @@
+{
+  "_help": "Add one entry per NCDEX PDF report. Use 'url' with {DD} {MM} {YYYY} {YY} {MON} placeholders for a predictable file name, OR use 'listing_page' + 'link_regex' to scrape PDF links from an NCDEX page. Open each report page on ncdex.com, right-click the PDF link, copy the address, and replace the date part with placeholders.",
+  "reports": [
+    {
+      "id": "bhavcopy",
+      "name": "Bhavcopy",
+      "url": "https://REPLACE-WITH-REAL-NCDEX-PDF-URL/Bhavcopy_{DD}{MM}{YYYY}.pdf"
+    },
+    {
+      "id": "example-listing",
+      "name": "Example (scrape links from a page)",
+      "listing_page": "https://ncdex.com/market-data/reports_on_historical_data",
+      "link_regex": "href=\"([^\"]+\\.pdf)\"",
+      "must_contain_date_formats": ["{DD}{MM}{YYYY}", "{DD}-{MM}-{YYYY}", "{YYYY}{MM}{DD}"],
+      "enabled": false
+    }
+  ]
+}

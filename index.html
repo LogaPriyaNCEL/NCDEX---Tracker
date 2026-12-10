@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NCDEX Daily Reports</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:search" content="Auto-updating viewer for NCDEX daily PDF reports. Pick a trading date and a report to see every table and page of text extracted from the PDF, search and sort, download CSV. Looks like a commodity trading ledger.">
+<style>
+:root{--bg:#f6f4ee;--panel:#fffdf8;--ink:#1d2a22;--mute:#667068;--line:#d9d5c7;--accent:#1f5c3d;--amber:#b9791c;--head:#e9e5d6;--zebra:#faf7ef}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121815;--panel:#19211c;--ink:#e6eadf;--mute:#93a095;--line:#2b372f;--accent:#6fc79a;--amber:#e0a550;--head:#222d26;--zebra:#1d261f}}
+:root[data-theme="dark"]{--bg:#121815;--panel:#19211c;--ink:#e6eadf;--mute:#93a095;--line:#2b372f;--accent:#6fc79a;--amber:#e0a550;--head:#222d26;--zebra:#1d261f}
+*{box-sizing:border-box}
+html{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Source Sans 3","Segoe UI",system-ui,sans-serif;min-height:100%;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+header{padding:28px clamp(16px,4vw,48px) 18px;border-bottom:2px solid var(--ink);display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;justify-content:space-between}
+h1{font:700 clamp(26px,4vw,40px)/1.05 Georgia,"Times New Roman",serif;margin:0;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:6px 0 0}
+.status{font-size:13px;color:var(--mute);text-align:right}
+.status b{color:var(--accent)}
+main{display:grid;grid-template-columns:230px 1fr;min-height:70vh}
+aside{border-right:1px solid var(--line);padding:16px;background:var(--panel)}
+aside h2{font:600 13px/1 system-ui;color:var(--mute);margin:0 0 8px}
+.dates{max-height:70vh;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.dates button{all:unset;cursor:pointer;padding:7px 10px;border-radius:4px;display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.dates button:hover{background:var(--head)}
+.dates button[aria-current=true]{background:var(--accent);color:var(--panel)}
+.dates small{opacity:.7}
+section{padding:16px clamp(12px,3vw,32px);min-width:0}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.tabs button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 14px;border-radius:999px;cursor:pointer;font:inherit}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.bar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}
+.bar input{flex:1 1 220px;padding:8px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:4px;font:inherit}
+.bar a,.bar button{color:var(--accent);border:1px solid var(--line);background:var(--panel);padding:7px 12px;border-radius:4px;text-decoration:none;cursor:pointer;font:inherit}
+.meta{color:var(--mute);font-size:13px;margin-bottom:10px}
+.block{margin-bottom:28px}
+.block h3{font:600 14px/1.2 Georgia,serif;margin:0 0 6px;color:var(--amber)}
+.scroll{overflow-x:auto;border:1px solid var(--line);border-radius:4px;background:var(--panel);max-height:70vh}
+table{border-collapse:collapse;width:100%;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--head);cursor:pointer;user-select:none;font-weight:600}
+tbody tr:nth-child(even){background:var(--zebra)}
+td.n{text-align:right}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--mute)}
+pre{white-space:pre-wrap;background:var(--panel);border:1px solid var(--line);padding:12px;border-radius:4px;font-size:12.5px;overflow-x:auto}
+.empty{padding:48px 0;color:var(--mute);max-width:52ch}
+mark{background:color-mix(in srgb,var(--amber) 35%,transparent);color:inherit}
+@media(max-width:760px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.dates{flex-direction:row;max-height:none;overflow-x:auto}.dates button{white-space:nowrap}.status{text-align:left}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>NCDEX daily reports</h1><p class="sub">Every table and line of text from each published PDF, refreshed on weekdays.</p></div>
+  <div class="status" id="status">Loading…</div>
+</header>
+<main>
+  <aside><h2>Trading days</h2><div class="dates" id="dates"></div></aside>
+  <section>
+    <div class="tabs" id="tabs" role="tablist"></div>
+    <div id="view"><p class="empty">Loading data…</p></div>
+  </section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+let INDEX=null, curDate=null, curReport=null, DOC=null, query="";
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const isNum=v=>/^[-+(]?[\d,]+(\.\d+)?\)?%?$/.test(v.trim());
+const fmtDate=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{weekday:"short",day:"2-digit",month:"short",year:"numeric"});
+
+async function init(){
+  try{
+    INDEX=await (await fetch("data/index.json?t="+Date.now())).json();
+  }catch(e){ $("#view").innerHTML='<p class="empty">Could not load data/index.json. Open this page through GitHub Pages or a local web server, not as a plain file.</p>'; return; }
+  const dates=Object.keys(INDEX.dates).sort().reverse();
+  if(!dates.length){ $("#status").textContent="No data yet"; $("#view").innerHTML='<p class="empty">No reports have been collected yet. Add your NCDEX PDF links in config/reports.json, then run the “Fetch NCDEX reports” workflow from the Actions tab.</p>'; return; }
+  $("#status").innerHTML=`Latest: <b>${fmtDate(dates[0])}</b><br>Checked ${INDEX.updated?new Date(INDEX.updated).toLocaleString("en-IN"):"—"}`;
+  $("#dates").innerHTML=dates.map(d=>`<button data-d="${d}">${fmtDate(d)}<small>${INDEX.dates[d].length}</small></button>`).join("");
+  $("#dates").onclick=e=>{const b=e.target.closest("button");if(b)pickDate(b.dataset.d)};
+  const h=location.hash.slice(1); pickDate(dates.includes(h)?h:dates[0]);
+}
+function pickDate(d){
+  curDate=d; history.replaceState(null,"","#"+d);
+  document.querySelectorAll(".dates button").forEach(b=>b.setAttribute("aria-current",b.dataset.d===d));
+  const ids=INDEX.dates[d];
+  $("#tabs").innerHTML=ids.map(id=>`<button role="tab" data-r="${id}">${esc(INDEX.reports[id.replace(/-\d+$/,"")]||id)}</button>`).join("");
+  $("#tabs").onclick=e=>{const b=e.target.closest("button");if(b)pickReport(b.dataset.r)};
+  pickReport(ids.includes(curReport)?curReport:ids[0]);
+}
+async function pickReport(id){
+  curReport=id;
+  document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.r===id));
+  $("#view").innerHTML='<p class="empty">Loading…</p>';
+  DOC=await (await fetch(`data/${curDate}/${id}.json`)).json();
+  render();
+}
+function hl(s){ if(!query) return esc(s); const i=s.toLowerCase().indexOf(query); return i<0?esc(s):esc(s.slice(0,i))+"<mark>"+esc(s.slice(i,i+query.length))+"</mark>"+esc(s.slice(i+query.length)); }
+function tableHTML(rows,key){
+  const head=rows[0], body=rows.slice(1).filter(r=>!query||r.some(c=>c.toLowerCase().includes(query)));
+  return `<div class="scroll"><table data-k="${key}"><thead><tr>${head.map((h,i)=>`<th data-c="${i}">${esc(h)}</th>`).join("")}</tr></thead><tbody>${body.map(r=>"<tr>"+head.map((_,i)=>{const v=r[i]||"";return `<td class="${v&&isNum(v)?"n":""}">${hl(v)}</td>`}).join("")+"</tr>").join("")}</tbody></table></div><div class="meta">${body.length} of ${rows.length-1} rows</div>`;
+}
+function render(){
+  const d=DOC;
+  let h=`<div class="bar"><input id="q" type="search" placeholder="Search every value in this report…" value="${esc(query)}"><a href="${d.pdf}" target="_blank" rel="noopener">Original PDF</a><button id="csv">Download CSV</button></div><div class="meta">${esc(d.name)} · ${fmtDate(d.date)} · ${d.pages.length} page(s) · fetched ${new Date(d.fetched_at).toLocaleString("en-IN")}</div>`;
+  d.pages.forEach(p=>{
+    h+=`<div class="block"><h3>Page ${p.page}</h3>`;
+    p.tables.forEach((t,i)=>h+=tableHTML(t,`${p.page}-${i}`));
+    h+=`<details ${p.tables.length?"":"open"}><summary>${p.tables.length?"Raw text of this page":"Text (no table detected)"}</summary><pre>${hl(p.text)}</pre></details></div>`;
+  });
+  $("#view").innerHTML=h;
+  const q=$("#q"); q.oninput=()=>{query=q.value.toLowerCase();const pos=q.selectionStart;render();const n=$("#q");n.focus();n.setSelectionRange(pos,pos)};
+  $("#csv").onclick=csv;
+  document.querySelectorAll("th").forEach(th=>th.onclick=()=>sortTable(th));
+}
+function sortTable(th){
+  const tb=th.closest("table").tBodies[0], i=+th.dataset.c, dir=th.dataset.dir==="a"?-1:1; th.dataset.dir=dir===1?"a":"d";
+  const val=r=>{const t=r.cells[i].textContent.replace(/[,()%]/g,"");return isNaN(parseFloat(t))?t.toLowerCase():parseFloat(t)};
+  [...tb.rows].sort((a,b)=>{const x=val(a),y=val(b);return (x>y?1:x<y?-1:0)*dir}).forEach(r=>tb.appendChild(r));
+}
+function csv(){
+  const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
+  const out=[];DOC.pages.forEach(p=>p.tables.forEach(t=>{out.push(q("Page "+p.page));t.forEach(r=>out.push(r.map(q).join(",")));out.push("")}));
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([out.join("\n")],{type:"text/csv"}));a.download=`${DOC.id}_${DOC.date}.csv`;a.click();
+}
+init();
+</script>
+</body>
+</html>
