@@ -2,91 +2,252 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>NCDEX spices: Jeera (Unjha), Turmeric, Coriander</title>
+<title>NCDEX spices: compare Jeera, Turmeric, Coriander</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="claude:search" content="Table viewer for NCDEX futures prices, spot prices and clearing data for Jeera (Unjha), Turmeric and Coriander. Field names run down the left side, dates across the top. Looks like a trader's ledger.">
+<meta name="claude:search" content="Interactive comparison charts and tables of NCDEX futures and spot data for Jeera (Unjha), Turmeric and Coriander. Choose which factors (open, high, low, close, volume, open interest, traded value), commodities, contract and date range to compare. Looks like a trader's ledger.">
 <style>
-:root{--bg:#f5f2e9;--panel:#fffdf7;--ink:#222;--mute:#6b6a60;--line:#d8d3c2;--head:#e8e2cf;--accent:#8a4b12;--side:#f0ead7}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17150f;--panel:#201d15;--ink:#ece7d6;--mute:#a09a86;--line:#383425;--head:#2c2819;--accent:#e2a456;--side:#292517}}
+:root{--bg:#f5f2e9;--panel:#fffdf7;--ink:#222;--mute:#6b6a60;--line:#d8d3c2;--head:#e8e2cf;--accent:#8a4b12;--side:#f0ead7;--c1:#2f6f4e;--c2:#c27a0a;--c3:#3b6ea8;--grid:#e6e1d0}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#17150f;--panel:#201d15;--ink:#ece7d6;--mute:#a09a86;--line:#383425;--head:#2c2819;--accent:#e2a456;--side:#292517;--c1:#63c391;--c2:#f0b24a;--c3:#7fb0e8;--grid:#322e20}}
 *{box-sizing:border-box}html{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "Segoe UI",system-ui,sans-serif;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
-header{padding:24px clamp(14px,4vw,40px) 14px;border-bottom:2px solid var(--ink)}
+header{padding:22px clamp(14px,4vw,40px) 12px;border-bottom:2px solid var(--ink);display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between;align-items:flex-end}
 h1{margin:0;font:700 clamp(24px,4vw,36px)/1.1 Georgia,serif}
 .sub{margin:4px 0 0;color:var(--mute)}
-.controls{padding:14px clamp(14px,4vw,40px);display:flex;flex-wrap:wrap;gap:10px 24px;align-items:center}
-.group{display:flex;gap:6px;flex-wrap:wrap}
-.group button,.act{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:7px 14px;border-radius:999px;cursor:pointer;font:inherit}
-.group button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.act{border-radius:4px;color:var(--accent)}
-.wrap{padding:0 clamp(14px,4vw,40px) 40px}
-.meta{color:var(--mute);font-size:13px;margin:4px 0 10px}
+.upd{color:var(--mute);font-size:13px}
+.bar{padding:12px clamp(14px,4vw,40px);display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;border-bottom:1px solid var(--line)}
+.lbl{font:600 12px/1 system-ui;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin-right:6px}
+.group{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.pill{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 13px;border-radius:999px;cursor:pointer;font:inherit;display:inline-flex;gap:7px;align-items:center}
+.pill[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block}
+.act,select{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:6px 12px;border-radius:4px;font:inherit;cursor:pointer}
+.act{color:var(--accent)}
+.wrap{padding:14px clamp(14px,4vw,40px) 50px}
+.meta{color:var(--mute);font-size:13px;margin:0 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:14px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;position:relative}
+.card h3{margin:0 0 4px;font:600 15px/1.2 Georgia,serif}
+.card svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);padding:6px 9px;border-radius:4px;font-size:12.5px;white-space:nowrap;display:none;z-index:5;font-variant-numeric:tabular-nums}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 12px;font-size:13.5px}
+.legend span{display:inline-flex;gap:7px;align-items:center}
 .scroll{overflow:auto;border:1px solid var(--line);border-radius:4px;background:var(--panel);max-height:75vh}
 table{border-collapse:separate;border-spacing:0;font-size:13.5px;font-variant-numeric:tabular-nums;min-width:100%}
 th,td{padding:6px 12px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);white-space:nowrap;text-align:right}
 thead th{position:sticky;top:0;background:var(--head);z-index:2;font-weight:600}
 tbody th{position:sticky;left:0;background:var(--side);text-align:left;font-weight:600;z-index:1}
 thead th:first-child{left:0;z-index:3;text-align:left}
-td.t{text-align:left}
-.empty{padding:50px 0;color:var(--mute);max-width:56ch}
+td.l{text-align:left}
+h2{font:700 18px/1.2 Georgia,serif;margin:26px 0 8px}
+.empty{padding:50px 0;color:var(--mute);max-width:58ch}
+.fx{display:flex;flex-wrap:wrap;gap:6px}
+.chk{display:inline-flex;gap:6px;align-items:center;border:1px solid var(--line);background:var(--panel);padding:5px 11px;border-radius:999px;cursor:pointer;user-select:none}
+.chk:has(input:checked){background:var(--accent);color:var(--panel);border-color:var(--accent)}
+.chk input{accent-color:var(--accent);margin:0}
+.up{color:var(--c1)}.dn{color:#c0392b}
+@media (prefers-color-scheme:dark){.dn{color:#ef8a7c}}
+svg text{fill:var(--mute);font:11px system-ui}
 </style>
 </head>
 <body>
-<header><h1>NCDEX spices</h1><p class="sub">Jeera (Unjha), Turmeric and Coriander. Futures, spot and clearing data, updated every weekday.</p></header>
-<div class="controls">
-  <div class="group" id="ds" role="group" aria-label="Data set"></div>
-  <div class="group" id="cm" role="group" aria-label="Commodity"></div>
-  <button class="act" id="flip">Flip table</button>
-  <button class="act" id="csv">Download CSV</button>
+<header>
+  <div><h1>NCDEX spices</h1><p class="sub">Compare Jeera (Unjha), Turmeric and Coriander on any factor you choose.</p></div>
+  <div class="upd" id="upd"></div>
+</header>
+
+<div class="bar">
+  <div class="group"><span class="lbl">Data</span><span id="ds" class="group"></span></div>
+  <div class="group"><span class="lbl">View</span>
+    <button class="pill" data-view="chart">Chart</button><button class="pill" data-view="table">Table</button></div>
 </div>
-<div class="wrap"><div class="meta" id="meta"></div><div id="view"><p class="empty">Loading…</p></div></div>
+
+<div class="bar" id="chartbar">
+  <div class="group"><span class="lbl">Commodities</span><span id="cm" class="group"></span></div>
+  <div class="group"><span class="lbl">Contract</span><select id="contract"></select></div>
+  <div class="group"><span class="lbl">Range</span><span id="range" class="group"></span></div>
+  <label class="chk"><input type="checkbox" id="rebase"> Start all lines at 100</label>
+</div>
+<div class="bar" id="factorbar"><div class="group"><span class="lbl">Factors to compare</span><span class="fx" id="fx"></span></div></div>
+
+<div class="bar" id="tablebar" hidden>
+  <div class="group"><span class="lbl">Commodity</span><span id="tcm" class="group"></span></div>
+  <button class="act" id="flip">Flip table</button><button class="act" id="csv">Download CSV</button>
+</div>
+
+<div class="wrap"><p class="meta" id="meta"></p><div id="view"><p class="empty">Loading…</p></div></div>
+
 <script>
 const $=s=>document.querySelector(s);
-let IDX,STORE=null,ds=null,cm=null,flipped=false,CUR=null;
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const COLORS=["var(--c1)","var(--c2)","var(--c3)"], DASH=["","6 3","2 3"];
+const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false};
+let IDX=null,CUR=null;
+
+const num=v=>{if(v==null)return NaN;const t=String(v).replace(/[,\s%₹]/g,"");return /^[-+]?\d*\.?\d+$/.test(t)?parseFloat(t):NaN};
 const fd=d=>new Date(d+"T00:00:00").toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+const ft=t=>new Date(t).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+const fdShort=t=>new Date(t).toLocaleDateString("en-IN",{day:"2-digit",month:"short"});
+const parseExp=s=>{const d=new Date(s.replace(/-/g," "));return isNaN(d)?null:d};
+const fmtN=v=>Math.abs(v)>=1e7?(v/1e7).toFixed(2)+" Cr":Math.abs(v)>=1e5?(v/1e5).toFixed(2)+" L":v.toLocaleString("en-IN",{maximumFractionDigits:2});
+const cmName=id=>IDX.commodities.find(c=>c.id===id).name;
+const isMeta=c=>/^(date|expiry date|product name|delivery center|symbol|mkt_type)$/i.test(c);
+
 async function init(){
   try{IDX=await (await fetch("data/index.json?t="+Date.now())).json()}catch(e){
-    $("#view").innerHTML='<p class="empty">No data yet. After the first successful daily run, the tables appear here. Open this page through your GitHub Pages address, not as a downloaded file.</p>';return}
-  if(!IDX.datasets.length){$("#view").innerHTML='<p class="empty">The first run has not collected any rows yet. Check that sources.json has the NCDEX download addresses and that each dataset is set to "enabled": true.</p>';return}
-  $("#ds").innerHTML=IDX.datasets.map(d=>`<button data-v="${d.id}">${esc(d.name)}</button>`).join("");
-  $("#cm").innerHTML=IDX.commodities.map(c=>`<button data-v="${c.id}">${esc(c.name)}</button>`).join("");
-  $("#ds").onclick=e=>{const b=e.target.closest("button");if(b)setDs(b.dataset.v)};
-  $("#cm").onclick=e=>{const b=e.target.closest("button");if(b){cm=b.dataset.v;render()}};
-  $("#flip").onclick=()=>{flipped=!flipped;render()};
+    $("#view").innerHTML='<p class="empty">No data yet. Open this page through your GitHub Pages address, after the first successful run of the workflow.</p>';return}
+  if(!IDX.datasets.length){$("#view").innerHTML='<p class="empty">The first run has not collected any rows yet. Check the run log in the Actions tab.</p>';return}
+  $("#upd").textContent="Checked "+new Date(IDX.updated).toLocaleString("en-IN");
+  $("#ds").innerHTML=IDX.datasets.map(d=>`<button class="pill" data-ds="${d.id}">${esc(d.name)}</button>`).join("");
+  const mk=(sel,attr)=>IDX.commodities.map((c,i)=>`<button class="pill" ${attr}="${c.id}"><span class="dot" style="background:${COLORS[i%3]}"></span>${esc(c.name)}</button>`).join("");
+  $("#cm").innerHTML=mk("#cm","data-cm"); $("#tcm").innerHTML=IDX.commodities.map(c=>`<button class="pill" data-tcm="${c.id}">${esc(c.name)}</button>`).join("");
+  IDX.commodities.forEach(c=>state.cms.add(c.id)); state.tcm=IDX.commodities[0].id;
+  $("#range").innerHTML=["1M","3M","6M","1Y","All"].map(r=>`<button class="pill" data-range="${r}">${r}</button>`).join("");
+  document.body.addEventListener("click",e=>{
+    const b=e.target.closest("button");if(!b)return;
+    if(b.dataset.ds)loadDs(b.dataset.ds);
+    else if(b.dataset.view){state.view=b.dataset.view;render()}
+    else if(b.dataset.cm){state.cms.has(b.dataset.cm)?(state.cms.size>1&&state.cms.delete(b.dataset.cm)):state.cms.add(b.dataset.cm);render()}
+    else if(b.dataset.tcm){state.tcm=b.dataset.tcm;render()}
+    else if(b.dataset.range){state.range=b.dataset.range;render()}
+  });
+  $("#contract").onchange=e=>{state.contract=e.target.value;render()};
+  $("#rebase").onchange=e=>{state.rebase=e.target.checked;render()};
+  $("#flip").onclick=()=>{state.flip=!state.flip;render()};
   $("#csv").onclick=csv;
-  cm=IDX.commodities[0].id; setDs(IDX.datasets[0].id);
+  await loadDs(IDX.datasets[0].id);
 }
-async function setDs(id){ds=id;STORE=await (await fetch(`data/${id}.json?t=${Date.now()}`)).json();render()}
-function render(){
-  document.querySelectorAll("#ds button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===ds));
-  document.querySelectorAll("#cm button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.v===cm));
-  const rows=STORE.rows.filter(r=>r._commodity===cm);
-  if(!rows.length){CUR=null;$("#meta").textContent="";$("#view").innerHTML='<p class="empty">No rows for this commodity in this data set yet.</p>';return}
-  const skip=new Set(["_commodity","_date"]);
-  const cols=STORE.columns;
-  const dateCol=cols.find(c=>/^(date|trade ?date|business ?date)$/i.test(c));
-  const kCol=cols.find(c=>/expiry|contract|maturity|delivery ?(month|date)/i.test(c)&&c!==dateCol);
-  const fields=cols.filter(c=>c!==dateCol&&c!==kCol);
+
+async function loadDs(id){
+  state.ds=id;
+  state.store=await (await fetch(`data/${id}.json?t=${Date.now()}`)).json();
+  const cols=state.store.columns, rows=state.store.rows;
+  state.numCols=cols.filter(c=>{if(isMeta(c))return false;const vals=rows.slice(0,400).map(r=>r[c]).filter(v=>v!==""&&v!=null);return vals.length&&vals.filter(v=>!isNaN(num(v))).length/vals.length>=.6});
+  const pref=["Close Price","Open Price","High Price","Low Price","Volume","Open Interest"];
+  state.factors=new Set(pref.filter(p=>state.numCols.includes(p)).slice(0,2).length?pref.filter(p=>state.numCols.includes(p)).slice(0,2):state.numCols.slice(0,2));
+  state.expCol=cols.find(c=>/^expiry date$/i.test(c));
+  const exps=state.expCol?[...new Set(rows.map(r=>r[state.expCol]).filter(Boolean))].sort((a,b)=>parseExp(a)-parseExp(b)):[];
+  $("#contract").innerHTML=`<option value="nearest">Nearest contract</option>`+exps.map(e=>`<option>${esc(e)}</option>`).join("");
+  $("#contract").disabled=!exps.length; state.contract="nearest";
+  $("#fx").innerHTML=state.numCols.map(c=>`<label class="chk"><input type="checkbox" value="${esc(c)}" ${state.factors.has(c)?"checked":""}>${esc(c)}</label>`).join("");
+  $("#fx").onchange=e=>{e.target.checked?state.factors.add(e.target.value):state.factors.delete(e.target.value);render()};
+  render();
+}
+
+function pickRows(cid){
+  let rows=state.store.rows.filter(r=>r._commodity===cid&&r._date);
+  if(!rows.length)return {rows:[],label:""};
+  if(!state.expCol)return {rows,label:""};
+  let exp=state.contract;
+  if(exp==="nearest"){
+    const maxD=rows.reduce((m,r)=>r._date>m?r._date:m,"");
+    const exps=[...new Set(rows.map(r=>r[state.expCol]))].filter(Boolean).sort((a,b)=>parseExp(a)-parseExp(b));
+    exp=exps.find(e=>parseExp(e)>=new Date(maxD))||exps[exps.length-1];
+  }
+  return {rows:rows.filter(r=>r[state.expCol]===exp),label:exp};
+}
+
+function rangeStart(maxT){const m={"1M":1,"3M":3,"6M":6,"1Y":12}[state.range];if(!m)return 0;const d=new Date(maxT);d.setMonth(d.getMonth()-m);return d.getTime()}
+
+function buildSeries(factor){
+  const ids=IDX.commodities.map(c=>c.id).filter(id=>state.cms.has(id));
+  let all=ids.map((id,i)=>{
+    const {rows,label}=pickRows(id);
+    const byT=new Map();
+    rows.forEach(r=>{const v=num(r[factor]);if(!isNaN(v))byT.set(new Date(r._date+"T00:00:00").getTime(),v)});
+    return {id,name:cmName(id),label,ci:IDX.commodities.findIndex(c=>c.id===id),pts:[...byT].sort((a,b)=>a[0]-b[0])};
+  }).filter(s=>s.pts.length);
+  const maxT=Math.max(...all.flatMap(s=>s.pts.map(p=>p[0])),0), t0=rangeStart(maxT);
+  all.forEach(s=>{s.pts=s.pts.filter(p=>p[0]>=t0)});
+  all=all.filter(s=>s.pts.length);
+  if(state.rebase)all.forEach(s=>{const b=s.pts[0][1];s.pts=s.pts.map(p=>[p[0],b?p[1]/b*100:p[1]])});
+  return all;
+}
+
+function chartSVG(series,factor){
+  const W=720,H=270,L=58,R=14,T=12,B=26;
+  const xs=series.flatMap(s=>s.pts.map(p=>p[0])), ys=series.flatMap(s=>s.pts.map(p=>p[1]));
+  let x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+  if(x0===x1){x0-=864e5;x1+=864e5} if(y0===y1){y0*=.99;y1*=1.01||1} const pad=(y1-y0)*.08;y0-=pad;y1+=pad;
+  const X=t=>L+(t-x0)/(x1-x0)*(W-L-R), Y=v=>T+(1-(v-y0)/(y1-y0))*(H-T-B);
+  let g="";
+  for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,y=Y(v);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${fmtN(v)}</text>`}
+  for(let i=0;i<=4;i++){const t=x0+(x1-x0)*i/4;g+=`<text x="${X(t)}" y="${H-7}" text-anchor="${i==0?"start":i==4?"end":"middle"}">${fdShort(t)}</text>`}
+  const lines=series.map(s=>{
+    const d=s.pts.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1]).toFixed(1)).join("");
+    const dots=s.pts.length<=40?s.pts.map(p=>`<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1]).toFixed(1)}" r="2.5" fill="${COLORS[s.ci%3]}"/>`).join(""):"";
+    return `<path d="${d}" fill="none" stroke="${COLORS[s.ci%3]}" stroke-width="2" stroke-dasharray="${DASH[s.ci%3]}" stroke-linejoin="round"/>${dots}`}).join("");
+  return {html:`<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(factor)} comparison chart">${g}${lines}<line class="xh" y1="${T}" y2="${H-B}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/><rect class="hit" x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent"/></svg>`,x0,x1,W,L,R,X};
+}
+
+function attachHover(card,series,geo){
+  const svg=card.querySelector("svg"),tip=card.querySelector(".tip"),xh=svg.querySelector(".xh"),hit=svg.querySelector(".hit");
+  const times=[...new Set(series.flatMap(s=>s.pts.map(p=>p[0])))].sort((a,b)=>a-b);
+  const move=e=>{
+    const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*geo.W;
+    const t=geo.x0+(px-geo.L)/(geo.W-geo.L-geo.R)*(geo.x1-geo.x0);
+    let best=times[0];times.forEach(x=>{if(Math.abs(x-t)<Math.abs(best-t))best=x});
+    const X=geo.X(best);xh.setAttribute("x1",X);xh.setAttribute("x2",X);xh.setAttribute("visibility","visible");
+    tip.innerHTML=`<b>${ft(best)}</b><br>`+series.map(s=>{const p=s.pts.find(p=>p[0]===best);return `<span style="color:inherit">● ${esc(s.name)}: ${p?fmtN(p[1]):"—"}</span>`}).join("<br>");
+    tip.style.display="block";
+    const cr=card.getBoundingClientRect();let left=e.clientX-cr.left+14;if(left>cr.width-170)left=e.clientX-cr.left-170;
+    tip.style.left=left+"px";tip.style.top=(e.clientY-cr.top+10)+"px";
+  };
+  hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);
+  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xh.setAttribute("visibility","hidden")});
+}
+
+function renderChart(){
+  const facs=state.numCols.filter(c=>state.factors.has(c));
+  if(!facs.length){$("#view").innerHTML='<p class="empty">Tick at least one factor above to draw a chart.</p>';$("#meta").textContent="";return}
+  const ids=IDX.commodities.map(c=>c.id).filter(id=>state.cms.has(id));
+  const legend=ids.map(id=>{const i=IDX.commodities.findIndex(c=>c.id===id),{label}=pickRows(id);return `<span><svg width="26" height="10"><line x1="0" x2="26" y1="5" y2="5" stroke="${COLORS[i%3]}" stroke-width="2.5" stroke-dasharray="${DASH[i%3]}"/></svg>${esc(cmName(id))}${label?` · ${esc(label)}`:""}</span>`}).join("");
+  let cards="",stats="",geos=[];
+  facs.forEach((f,k)=>{
+    const series=buildSeries(f);
+    if(!series.length){cards+=`<div class="card"><h3>${esc(f)}</h3><p class="empty" style="padding:20px 0">No values for this selection.</p></div>`;return}
+    const c=chartSVG(series,f);geos.push({k,series,geo:c});
+    cards+=`<div class="card" data-k="${k}"><h3>${esc(f)}${state.rebase?" (start = 100)":""}</h3>${c.html}<div class="tip"></div></div>`;
+    series.forEach(s=>{const v=s.pts.map(p=>p[1]),first=v[0],last=v[v.length-1],ch=first?(last-first)/first*100:0;
+      stats+=`<tr><th>${esc(f)}</th><td class="l">${esc(s.name)}</td><td>${fmtN(last)}</td><td class="${ch>=0?"up":"dn"}">${ch>=0?"+":""}${ch.toFixed(2)}%</td><td>${fmtN(Math.min(...v))}</td><td>${fmtN(Math.max(...v))}</td><td>${ft(s.pts[s.pts.length-1][0])}</td></tr>`});
+  });
+  $("#meta").textContent=`${IDX.datasets.find(d=>d.id===state.ds).name} · range ${state.range} · hover a chart to read exact values`;
+  $("#view").innerHTML=`<div class="legend">${legend}</div><div class="grid">${cards}</div><h2>Summary for the selected range</h2><div class="scroll"><table><thead><tr><th>Factor</th><th style="text-align:left">Commodity</th><th>Latest</th><th>Change</th><th>Lowest</th><th>Highest</th><th>Latest date</th></tr></thead><tbody>${stats}</tbody></table></div>`;
+  geos.forEach(g=>attachHover($(`.card[data-k="${g.k}"]`),g.series,g.geo));
+}
+
+function renderTable(){
+  const cm=state.tcm;
+  const rows=state.store.rows.filter(r=>r._commodity===cm);
+  if(!rows.length){CUR=null;$("#meta").textContent="";$("#view").innerHTML='<p class="empty">No rows for this commodity yet.</p>';return}
+  const cs=state.store.columns, dateCol=cs.find(c=>/^date$/i.test(c)), kCol=state.expCol;
+  const fields=cs.filter(c=>c!==dateCol&&c!==kCol);
   const keyOf=r=>r._date+"|"+(kCol?r[kCol]:"");
   const keys=[...new Set(rows.map(keyOf))].sort((a,b)=>b.localeCompare(a));
-  const byKey={};rows.forEach(r=>{(byKey[keyOf(r)]=byKey[keyOf(r)]||r)});
-  const label=k=>{const [d,c]=k.split("|");return fd(d)+(c?` · ${c}`:"")};
+  const by={};rows.forEach(r=>{by[keyOf(r)]=by[keyOf(r)]||r});
+  const label=k=>{const [d,c]=k.split("|");return (d?fd(d):"")+(c?` · ${c}`:"")};
   let head,body;
-  if(!flipped){
-    head=["",...keys.map(label)];
-    body=fields.map(f=>[f,...keys.map(k=>byKey[k][f]??"")]);
-  }else{
-    head=["Date"+(kCol?" · "+kCol:""),...fields];
-    body=keys.map(k=>[label(k),...fields.map(f=>byKey[k][f]??"")]);
-  }
+  if(!state.flip){head=["",...keys.map(label)];body=fields.map(f=>[f,...keys.map(k=>by[k][f]??"")])}
+  else{head=["Date"+(kCol?" · Expiry":""),...fields];body=keys.map(k=>[label(k),...fields.map(f=>by[k][f]??"")])}
   CUR={head,body};
-  $("#meta").textContent=`${IDX.datasets.find(d=>d.id===ds).name} · ${IDX.commodities.find(c=>c.id===cm).name} · ${keys.length} ${kCol?"date and contract":"date"} column(s) · updated ${new Date(IDX.updated).toLocaleString("en-IN")}`;
+  $("#meta").textContent=`${cmName(cm)} · ${keys.length} date/contract column(s)`;
   $("#view").innerHTML=`<div class="scroll"><table><thead><tr>${head.map(h=>`<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body.map(r=>`<tr><th>${esc(r[0])}</th>${r.slice(1).map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+
+function render(){
+  const ch=state.view==="chart";
+  $("#chartbar").hidden=!ch;$("#factorbar").hidden=!ch;$("#tablebar").hidden=ch;
+  document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===state.view));
+  document.querySelectorAll("[data-ds]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ds===state.ds));
+  document.querySelectorAll("[data-cm]").forEach(b=>b.setAttribute("aria-pressed",state.cms.has(b.dataset.cm)));
+  document.querySelectorAll("[data-tcm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tcm===state.tcm));
+  document.querySelectorAll("[data-range]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.range===state.range));
+  $("#contract").value=state.contract;
+  ch?renderChart():renderTable();
 }
 function csv(){
   if(!CUR)return;const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
   const t=[CUR.head,...CUR.body].map(r=>r.map(q).join(",")).join("\n");
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=`ncdex_${ds}_${cm}.csv`;a.click();
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=`ncdex_${state.ds}_${state.tcm}.csv`;a.click();
 }
 init();
 </script>
