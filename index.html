@@ -69,6 +69,13 @@ svg text{fill:var(--mute);font:11px system-ui}
 </div>
 <div class="bar" id="factorbar"><div class="group"><span class="lbl">Factors to compare</span><span class="fx" id="fx"></span></div></div>
 
+<div class="bar" id="eddbar" hidden>
+  <div class="group"><span class="lbl">Commodities</span><span id="eddcm" class="group"></span></div>
+  <div class="group"><span class="lbl">Report date</span><select id="eddDate"></select></div>
+  <div class="group"><span class="lbl">Location</span><select id="eddLoc"></select></div>
+  <button class="act" id="eddcsv">Download CSV</button>
+</div>
+
 <div class="bar" id="tablebar" hidden>
   <div class="group"><span class="lbl">Commodity</span><span id="tcm" class="group"></span></div>
   <button class="act" id="flip">Flip table</button><button class="act" id="csv">Download CSV</button>
@@ -80,7 +87,7 @@ svg text{fill:var(--mute);font:11px system-ui}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const COLORS=["var(--c1)","var(--c2)","var(--c3)"], DASH=["","6 3","2 3"];
-const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false};
+const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false,eddDate:null,eddLoc:"ALL"};
 let IDX=null,CUR=null;
 
 const num=v=>{if(v==null)return NaN;const t=String(v).replace(/[,\s%₹]/g,"");return /^[-+]?\d*\.?\d+$/.test(t)?parseFloat(t):NaN};
@@ -99,7 +106,7 @@ async function init(){
   $("#upd").textContent="Checked "+new Date(IDX.updated).toLocaleString("en-IN");
   $("#ds").innerHTML=IDX.datasets.map(d=>`<button class="pill" data-ds="${d.id}">${esc(d.name)}</button>`).join("");
   const mk=(sel,attr)=>IDX.commodities.map((c,i)=>`<button class="pill" ${attr}="${c.id}"><span class="dot" style="background:${COLORS[i%3]}"></span>${esc(c.name)}</button>`).join("");
-  $("#cm").innerHTML=mk("#cm","data-cm"); $("#tcm").innerHTML=IDX.commodities.map(c=>`<button class="pill" data-tcm="${c.id}">${esc(c.name)}</button>`).join("");
+  $("#cm").innerHTML=mk("#cm","data-cm"); $("#eddcm").innerHTML=mk("#eddcm","data-cm"); $("#tcm").innerHTML=IDX.commodities.map(c=>`<button class="pill" data-tcm="${c.id}">${esc(c.name)}</button>`).join("");
   IDX.commodities.forEach(c=>state.cms.add(c.id)); state.tcm=IDX.commodities[0].id;
   $("#range").innerHTML=["1M","3M","6M","1Y","All"].map(r=>`<button class="pill" data-range="${r}">${r}</button>`).join("");
   document.body.addEventListener("click",e=>{
@@ -113,13 +120,16 @@ async function init(){
   $("#contract").onchange=e=>{state.contract=e.target.value;render()};
   $("#rebase").onchange=e=>{state.rebase=e.target.checked;render()};
   $("#flip").onclick=()=>{state.flip=!state.flip;render()};
-  $("#csv").onclick=csv;
+  $("#csv").onclick=csv; $("#eddcsv").onclick=csv;
+  $("#eddDate").onchange=e=>{state.eddDate=e.target.value;render()};
+  $("#eddLoc").onchange=e=>{state.eddLoc=e.target.value;render()};
   await loadDs(IDX.datasets[0].id);
 }
 
 async function loadDs(id){
   state.ds=id;
   state.store=await (await fetch(`data/${id}.json?t=${Date.now()}`)).json();
+  if(id==="edd"){setupEdd();render();return}
   const cols=state.store.columns, rows=state.store.rows;
   state.numCols=cols.filter(c=>{if(isMeta(c))return false;const vals=rows.slice(0,400).map(r=>r[c]).filter(v=>v!==""&&v!=null);return vals.length&&vals.filter(v=>!isNaN(num(v))).length/vals.length>=.6});
   const pref=["Close Price","Open Price","High Price","Low Price","Volume","Open Interest"];
@@ -234,20 +244,100 @@ function renderTable(){
 }
 
 function render(){
-  const ch=state.view==="chart";
-  $("#chartbar").hidden=!ch;$("#factorbar").hidden=!ch;$("#tablebar").hidden=ch;
+  const ch=state.view==="chart", edd=state.ds==="edd";
+  $("#chartbar").hidden=edd||!ch;$("#factorbar").hidden=edd||!ch;$("#tablebar").hidden=edd||ch;$("#eddbar").hidden=!edd;
   document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===state.view));
   document.querySelectorAll("[data-ds]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ds===state.ds));
   document.querySelectorAll("[data-cm]").forEach(b=>b.setAttribute("aria-pressed",state.cms.has(b.dataset.cm)));
   document.querySelectorAll("[data-tcm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tcm===state.tcm));
   document.querySelectorAll("[data-range]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.range===state.range));
   $("#contract").value=state.contract;
-  ch?renderChart():renderTable();
+  if(edd)renderEdd();else ch?renderChart():renderTable();
 }
+
+/* ---------- EDD wise stock ---------- */
+function setupEdd(){
+  const rows=state.store.rows;
+  const dates=[...new Set(rows.map(r=>r._date))].sort().reverse();
+  $("#eddDate").innerHTML=dates.map(d=>`<option value="${d}">${fd(d)}</option>`).join("");
+  state.eddDate=dates[0]; state.eddLoc="ALL";
+  const locs=[...new Set(rows.map(r=>r.Location))].sort();
+  $("#eddLoc").innerHTML=`<option value="ALL">All locations</option>`+locs.map(l=>`<option>${esc(l)}</option>`).join("");
+  $("#eddDate").value=state.eddDate;
+}
+const qn=r=>num(r.Quantity)||0;
+function eddFilter(rows){return rows.filter(r=>state.cms.has(r._commodity)&&(state.eddLoc==="ALL"||r.Location===state.eddLoc))}
+function sum(rows){return rows.reduce((a,r)=>a+qn(r),0)}
+
+function barsSVG(cats,series){
+  const W=720,H=300,L=58,R=14,T=12,B=50;
+  const max=Math.max(1,...series.flatMap(s=>cats.map(c=>s.vals.get(c.key)||0)))*1.08;
+  const gw=(W-L-R)/cats.length, bw=Math.max(4,Math.min(36,gw*.8/series.length));
+  let g="";
+  for(let i=0;i<=4;i++){const v=max*i/4,y=T+(1-v/max)*(H-T-B);g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${fmtN(v)}</text>`}
+  let bars="";
+  cats.forEach((c,i)=>{
+    const x0=L+gw*i+(gw-bw*series.length)/2;
+    series.forEach((s,j)=>{const v=s.vals.get(c.key)||0;if(!v)return;
+      const h=v/max*(H-T-B),y=T+(H-T-B)-h;
+      bars+=`<rect x="${(x0+bw*j).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw-2).toFixed(1)}" height="${h.toFixed(1)}" rx="2" fill="${COLORS[s.ci%3]}" data-tip="${esc(c.label)} · ${esc(s.name)}: ${fmtN(v)} MT"/>`});
+    const lx=L+gw*i+gw/2;
+    g+=`<text x="${lx}" y="${H-B+14}" text-anchor="${cats.length>6?"end":"middle"}" ${cats.length>6?`transform="rotate(-35 ${lx} ${H-B+14})"`:""}>${esc(c.label)}</text>`});
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Stock by EDD">${g}${bars}</svg>`;
+}
+
+function renderEdd(){
+  const ch=state.view==="chart";
+  const all=eddFilter(state.store.rows);
+  const dates=[...new Set(state.store.rows.map(r=>r._date))].sort();
+  const cur=all.filter(r=>r._date===state.eddDate);
+  const prevDate=dates.filter(d=>d<state.eddDate).pop();
+  const prev=prevDate?all.filter(r=>r._date===prevDate):[];
+  if(!cur.length){$("#meta").textContent="";$("#view").innerHTML='<p class="empty">No stock rows for this selection and report date.</p>';CUR=null;return}
+  const ids=IDX.commodities.map(c=>c.id).filter(id=>state.cms.has(id));
+  $("#meta").textContent=`EDD wise stock position at NCCL approved warehouses · as on ${fd(state.eddDate)} · quantities in MT`+(prevDate?` · compared with ${fd(prevDate)}`:"");
+
+  if(ch){
+    const cats=[...new Map(cur.map(r=>[r._edd,r.EDD])).entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([k,l])=>({key:k,label:l}));
+    const series=ids.map(id=>{const m=new Map();cur.filter(r=>r._commodity===id).forEach(r=>m.set(r._edd,(m.get(r._edd)||0)+qn(r)));
+      return {id,name:cmName(id),ci:IDX.commodities.findIndex(c=>c.id===id),vals:m}}).filter(s=>s.vals.size);
+    const kpi=series.map(s=>{const t=sum(cur.filter(r=>r._commodity===s.id)),p=prev.length?sum(prev.filter(r=>r._commodity===s.id)):null,d=p==null?null:t-p;
+      const locs=new Set(cur.filter(r=>r._commodity===s.id).map(r=>r.Location)).size;
+      return `<div class="card"><h3><span class="dot" style="background:${COLORS[s.ci%3]}"></span> ${esc(s.name)}</h3><div style="font:700 26px/1.2 Georgia,serif">${fmtN(t)} <small style="font:13px system-ui;color:var(--mute)">MT</small></div><div class="meta" style="margin:2px 0 0">${locs} location${locs>1?"s":""}${d==null?"":` · <span class="${d>=0?"up":"dn"}">${d>=0?"+":""}${fmtN(d)} MT</span> vs previous report`}</div></div>`}).join("");
+    // trend over report dates
+    let trend="";
+    if(dates.length>=2){
+      const ts=ids.map(id=>({id,name:cmName(id),ci:IDX.commodities.findIndex(c=>c.id===id),
+        pts:dates.map(d=>[new Date(d+"T00:00:00").getTime(),sum(all.filter(r=>r._commodity===id&&r._date===d))])})).filter(s=>s.pts.some(p=>p[1]>0));
+      if(ts.length){const c=chartSVG(ts,"Total stock");trend=`<div class="card" data-k="trend"><h3>Total stock over time (MT)</h3>${c.html}<div class="tip"></div></div>`;state._trend={ts,c}}
+    }else trend=`<div class="card"><h3>Total stock over time</h3><p class="empty" style="padding:16px 0">This chart appears once there are two or more daily reports. A new report is added every weekday.</p></div>`;
+    const legend=series.map(s=>`<span><span class="dot" style="background:${COLORS[s.ci%3]}"></span>${esc(s.name)}</span>`).join("");
+    $("#view").innerHTML=`<div class="grid" style="margin-bottom:14px">${kpi}</div><div class="legend">${legend}</div><div class="grid"><div class="card" data-k="bars"><h3>Stock by EDD month (MT)</h3>${barsSVG(cats,series)}<div class="tip"></div></div>${trend}</div>`;
+    const bc=$('.card[data-k="bars"]'),tip=bc.querySelector(".tip");
+    bc.addEventListener("pointermove",e=>{const t=e.target.dataset&&e.target.dataset.tip;if(!t){tip.style.display="none";return}
+      tip.textContent=t;tip.style.display="block";const r=bc.getBoundingClientRect();let l=e.clientX-r.left+12;if(l>r.width-190)l=e.clientX-r.left-190;tip.style.left=l+"px";tip.style.top=(e.clientY-r.top+10)+"px"});
+    bc.addEventListener("pointerleave",()=>tip.style.display="none");
+    if(state._trend&&dates.length>=2)attachHover($('.card[data-k="trend"]'),state._trend.ts,state._trend.c);
+  }else{
+    const cols=[...new Map(cur.map(r=>[r._edd,r.EDD])).entries()].sort((a,b)=>a[0].localeCompare(b[0]));
+    const keyOf=r=>r.Commodity+" · "+r.Location;
+    const rowKeys=[...new Set(cur.map(keyOf))].sort();
+    const cell=(rs,k,e)=>sum(rs.filter(r=>keyOf(r)===k&&(e==null||r._edd===e)));
+    const head=["Commodity · Location",...cols.map(c=>c[1]),"Total (MT)",prevDate?"Change vs previous report":null].filter(x=>x!=null);
+    const body=rowKeys.map(k=>{const t=cell(cur,k);const row=[k,...cols.map(c=>{const v=cell(cur,k,c[0]);return v?fmtN(v):""}),fmtN(t)];
+      if(prevDate){const d=t-cell(prev,k);row.push((d>=0?"+":"")+fmtN(d))}return row});
+    const tot=["Total",...cols.map(c=>fmtN(sum(cur.filter(r=>r._edd===c[0])))),fmtN(sum(cur))];
+    if(prevDate){const d=sum(cur)-sum(prev);tot.push((d>=0?"+":"")+fmtN(d))}
+    body.push(tot);
+    CUR={head,body};
+    $("#view").innerHTML=`<div class="scroll"><table><thead><tr>${head.map((h,i)=>`<th ${i?"":'style="text-align:left"'}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body.map((r,ri)=>`<tr${ri===body.length-1?' style="font-weight:700"':""}><th>${esc(r[0])}</th>${r.slice(1).map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  }
+}
+
 function csv(){
   if(!CUR)return;const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
   const t=[CUR.head,...CUR.body].map(r=>r.map(q).join(",")).join("\n");
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=`ncdex_${state.ds}_${state.tcm}.csv`;a.click();
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/csv"}));a.download=state.ds==="edd"?`ncdex_edd_${state.eddDate}.csv`:`ncdex_${state.ds}_${state.tcm}.csv`;a.click();
 }
 init();
 </script>

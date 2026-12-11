@@ -135,12 +135,44 @@ def run_file(cfg, ds):
         if cid: out.append({"_commodity": cid, "_date": today, **rec})
     return out
 
+def run_edd(cfg, ds):
+    """EDD wise stock position PDFs: download (if a URL is set), then read every PDF found."""
+    import edd
+    folder = ROOT / ds.get("pdf_dir", "reports/edd"); folder.mkdir(parents=True, exist_ok=True)
+    url = ds.get("url", "FILL-ME")
+    if url and url != "FILL-ME":
+        today = dt.datetime.now(IST).date()
+        for back in range(int(ds.get("days_back", 4)) + 1):
+            d = today - dt.timedelta(back)
+            if d.weekday() >= 5: continue
+            target = folder / f"EDD_wise_stock_position_{d:%d%m%Y}.pdf"
+            if target.exists(): continue
+            try:
+                r = requests.get(url.replace("{DD}", f"{d:%d}").replace("{MM}", f"{d:%m}").replace("{YYYY}", f"{d:%Y}"),
+                                 headers=UA, timeout=60)
+                if r.status_code == 200 and r.content.startswith(b"%PDF"):
+                    target.write_bytes(r.content); print(f"[{ds['id']}] downloaded {target.name}")
+                else:
+                    print(f"[{ds['id']}] {d}: not available (HTTP {r.status_code})")
+            except requests.RequestException as e:
+                print(f"[{ds['id']}] {d}: {e}", file=sys.stderr)
+    pdfs = sorted(set(folder.glob("*.pdf")) | set(p for p in ROOT.glob("*.pdf")))
+    out = []
+    for p in pdfs:
+        try:
+            d, rows = edd.parse_pdf(p); out += rows
+            print(f"[{ds['id']}] {p.name}: report date {d}, {len(rows)} rows")
+        except Exception as e:
+            print(f"[{ds['id']}] skipped {p.name}: {e}", file=sys.stderr)
+    return out
+
 def merge(path, name, new_rows):
     store = json.loads(path.read_text()) if path.exists() else {"columns": [], "rows": []}
     for r in new_rows:
         for k in r:
             if not k.startswith("_") and k not in store["columns"]: store["columns"].append(k)
-    ident = lambda r: (r["_commodity"], r.get("Expiry Date", ""), r["_date"]) if r.get("Expiry Date") else json.dumps(r, sort_keys=True)
+    keys = ("_commodity", "_date", "Commodity", "Location", "EDD", "Expiry Date")
+    ident = lambda r: json.dumps({k: r[k] for k in keys if k in r}, sort_keys=True) if "Expiry Date" in r or "EDD" in r else json.dumps(r, sort_keys=True)
     index = {ident(r): r for r in store["rows"]}
     before = len(index)
     for r in new_rows:
@@ -155,7 +187,8 @@ def main():
     for ds in cfg["datasets"]:
         if not ds.get("enabled"): continue
         try:
-            rows = run_datatable(cfg, ds) if ds.get("type") == "datatable" else run_file(cfg, ds)
+            rows = (run_datatable(cfg, ds) if ds.get("type") == "datatable" else
+                    run_edd(cfg, ds) if ds.get("type") == "edd_pdf" else run_file(cfg, ds))
         except Exception as e:
             print(f"[{ds['id']}] FAILED: {e}", file=sys.stderr); failed = True; continue
         if rows:
