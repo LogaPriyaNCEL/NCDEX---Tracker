@@ -1,0 +1,73 @@
+{
+  "_help": "Futures is ready (found from the NCDEX page). Spot and Clearing are switched off until their addresses are found. Edit symbol codes here if NCDEX renames a product.",
+  "commodities": [
+    {
+      "id": "JEERA",
+      "name": "Jeera (Unjha)",
+      "symbol": "JEERAUNJHA",
+      "keywords": [
+        "JEERAUNJHA",
+        "JEERA"
+      ]
+    },
+    {
+      "id": "TURMERIC",
+      "name": "Turmeric",
+      "symbol": "TMCFGRNZM",
+      "keywords": [
+        "TMCFGRNZM",
+        "TURMERIC"
+      ]
+    },
+    {
+      "id": "CORIANDER",
+      "name": "Coriander",
+      "symbol": "DHANIYA",
+      "keywords": [
+        "DHANIYA",
+        "CORIANDER"
+      ]
+    }
+  ],
+  "datasets": [
+    {
+      "id": "futures",
+      "name": "Futures prices",
+      "type": "datatable",
+      "enabled": true,
+      "page_url": "https://www.ncdex.com/markets/futureprices",
+      "post_url": "https://www.ncdex.com/futureprices/get_data",
+      "instr_name": "FUTCOM",
+      "expiry_day": 20,
+      "months_back": 12,
+      "months_ahead": 8,
+      "extra_expiries": []
+    },
+    {
+      "id": "edd",
+      "name": "EDD wise stock (NCCL)",
+      "type": "edd_pdf",
+      "enabled": true,
+      "url": "https://www.nccl.co.in/system/modules/nccl.common/templates/download.jsp?filePath=/assets/warehousing/warehouse-data/EDD_wise_stock_position_{DD}{MM}{YYYY}.pdf",
+      "days_back": 4,
+      "pdf_dir": "reports/edd"
+    },
+    {
+      "id": "spot",
+      "name": "Spot prices",
+      "type": "datatable",
+      "enabled": false,
+      "page_url": "https://www.ncdex.com/markets/spotprices",
+      "post_url": "FILL-ME",
+      "instr_name": "FILL-ME"
+    },
+    {
+      "id": "clearing",
+      "name": "Clearing published data",
+      "type": "file",
+      "enabled": false,
+      "url": "FILL-ME",
+      "format": "csv"
+    }
+  ]
+}
