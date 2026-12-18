@@ -386,7 +386,9 @@ function renderCombo(){
   if(!d.dates.length||!d.series.length){CUR=null;$("#meta").textContent="";$("#view").innerHTML='<p class="empty">No stock or open interest data for this commodity yet. Check that both the Futures and EDD datasets have run.</p>';return}
   const vis=d.series.filter(s=>!state.chide.has(s.key));
   const legend=d.series.map(s=>`<button class="lg" data-ser="${esc(s.key)}" aria-pressed="${!state.chide.has(s.key)}"><span class="sw ${s.kind==="line"?"ln":""}" style="background:${s.color}"></span>${esc(s.label)}</button>`).join("");
-  $("#meta").textContent=`${name} · lines = EDD stock in MT (left axis) · bars = open interest per futures contract (right axis) · click a name below to hide or show it`;
+  const lastOf=k=>{const x=d.series.find(s=>s.key===k);return x?[...x.vals.keys()].sort().pop():null};
+  const le=lastOf("ET"),lo=lastOf("OT");
+  $("#meta").textContent=`${name} · latest EDD stock report: ${le?fd(le):"none"} · latest open interest: ${lo?fd(lo):"none"} · lines = EDD stock in MT (left axis) · bars = open interest per futures contract (right axis) · click a name below to hide or show it`;
   if(state.view==="table"){
     const head=["Date",...vis.map(s=>s.label)];
     const body=[...d.dates].reverse().map(dt=>[fd(dt),...vis.map(s=>s.vals.has(dt)?fmtN(s.vals.get(dt)):"")]);
@@ -395,14 +397,14 @@ function renderCombo(){
     return}
   CUR=null;
   const lineS=vis.filter(s=>s.kind==="line"),barS=vis.filter(s=>s.kind==="bar"),n=d.dates.length;
-  const W=Math.max(900,n*14+140),H=430,L=66,R=70,T=14,B=64,band=(W-L-R)/n;
+  const W=Math.max(900,n*16+140),H=430,L=66,R=70,T=14,B=64,band=(W-L-R)/n;
   const mx=a=>Math.max(1,...a.flatMap(s=>[...s.vals.values()]))*1.08;
   const yl=mx(lineS),yr=mx(barS),YL=v=>T+(1-v/yl)*(H-T-B),YR=v=>T+(1-v/yr)*(H-T-B);
   let g="";
   for(let i=0;i<=5;i++){const y=T+(H-T-B)*i/5;g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${L-7}" y="${y+4}" text-anchor="end">${fmtN(yl*(1-i/5))}</text><text x="${W-R+7}" y="${y+4}">${fmtN(yr*(1-i/5))}</text>`}
   g+=`<text transform="translate(14 ${(H-B)/2}) rotate(-90)" text-anchor="middle">EDD stock (MT)</text><text transform="translate(${W-12} ${(H-B)/2}) rotate(90)" text-anchor="middle">Open interest</text>`;
-  const step=Math.ceil(n/48);
-  d.dates.forEach((dt,i)=>{if(i%step)return;const x=L+band*(i+.5);g+=`<text transform="translate(${x} ${H-B+10}) rotate(-90)" text-anchor="end" dominant-baseline="middle">${new Date(dt+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short"}).replace(" ","-")}</text>`});
+  const step=n>150?2:1;
+  d.dates.forEach((dt,i)=>{if((n-1-i)%step)return;const x=L+band*(i+.5);g+=`<text transform="translate(${x} ${H-B+10}) rotate(-90)" text-anchor="end" dominant-baseline="middle">${new Date(dt+"T00:00:00").toLocaleDateString("en-GB",{day:"2-digit",month:"short"}).replace(" ","-")}</text>`});
   let bars="";const bw=Math.max(1,band*.82/Math.max(1,barS.length));
   barS.forEach((s,j)=>d.dates.forEach((dt,i)=>{const v=s.vals.get(dt);if(!v)return;const x=L+band*i+(band-bw*barS.length)/2+bw*j,y=YR(v);
     bars+=`<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(1,bw-.4).toFixed(1)}" height="${(H-B-y).toFixed(1)}" fill="${s.color}" ${s.total?'fill-opacity=".55"':'fill-opacity=".9"'}/>`}));
