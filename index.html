@@ -68,7 +68,8 @@ svg text{fill:var(--mute);font:11px system-ui}
 </div>
 
 <div class="bar" id="chartbar">
-  <div class="group"><span class="lbl">Commodities</span><span id="cm" class="group"></span></div>
+  <div class="group"><span class="lbl">Chart</span><button class="pill" data-fmode="single">Single commodity</button><button class="pill" data-fmode="compare">Compare commodities</button></div>
+  <div class="group"><span class="lbl">Commodity</span><span id="cm" class="group"></span></div>
   <div class="group"><span class="lbl">Contract</span><select id="contract"></select></div>
   <div class="group"><span class="lbl">Range</span><span id="range" class="group"></span></div>
   <label class="chk"><input type="checkbox" id="rebase"> Start all lines at 100</label>
@@ -100,7 +101,7 @@ svg text{fill:var(--mute);font:11px system-ui}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const COLORS=["var(--c1)","var(--c2)","var(--c3)"], DASH=["","6 3","2 3"];
-const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false,eddDate:null,eddLoc:"ALL",ccm:"JEERA",crange:"3M",chide:new Set(),fut:null,eddS:null};
+const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false,eddDate:null,eddLoc:"ALL",fmode:"single",fcm:null,ccm:"JEERA",crange:"3M",chide:new Set(),fut:null,eddS:null};
 let IDX=null,CUR=null;
 
 const num=v=>{if(v==null)return NaN;const t=String(v).replace(/[,\s%₹]/g,"");return /^[-+]?\d*\.?\d+$/.test(t)?parseFloat(t):NaN};
@@ -120,13 +121,15 @@ async function init(){
   $("#upd").textContent="Checked "+new Date(IDX.updated).toLocaleString("en-IN");
   $("#ds").innerHTML=IDX.datasets.map(d=>`<button class="pill" data-ds="${d.id}">${esc(d.name)}</button>`).join("");
   const mk=(sel,attr)=>IDX.commodities.map((c,i)=>`<button class="pill" ${attr}="${c.id}"><span class="dot" style="background:${COLORS[i%3]}"></span>${esc(c.name)}</button>`).join("");
-  $("#cm").innerHTML=mk("#cm","data-cm"); $("#eddcm").innerHTML=mk("#eddcm","data-cm"); $("#tcm").innerHTML=IDX.commodities.map(c=>`<button class="pill" data-tcm="${c.id}">${esc(c.name)}</button>`).join("");
-  IDX.commodities.forEach(c=>state.cms.add(c.id)); state.tcm=IDX.commodities[0].id;
+  $("#cm").innerHTML=mk("#cm","data-fcm"); $("#eddcm").innerHTML=mk("#eddcm","data-cm"); $("#tcm").innerHTML=IDX.commodities.map(c=>`<button class="pill" data-tcm="${c.id}">${esc(c.name)}</button>`).join("");
+  IDX.commodities.forEach(c=>state.cms.add(c.id)); state.tcm=IDX.commodities[0].id; state.fcm=IDX.commodities[0].id;
   $("#range").innerHTML=["1M","3M","6M","1Y","All"].map(r=>`<button class="pill" data-range="${r}">${r}</button>`).join("");
   document.body.addEventListener("click",e=>{
     const b=e.target.closest("button");if(!b)return;
     if(b.dataset.ds)loadDs(b.dataset.ds);
     else if(b.dataset.view){state.view=b.dataset.view;render()}
+    else if(b.dataset.fcm){if(state.fmode==="single")state.fcm=b.dataset.fcm;else state.cms.has(b.dataset.fcm)?(state.cms.size>1&&state.cms.delete(b.dataset.fcm)):state.cms.add(b.dataset.fcm);render()}
+    else if(b.dataset.fmode){state.fmode=b.dataset.fmode;render()}
     else if(b.dataset.cm){state.cms.has(b.dataset.cm)?(state.cms.size>1&&state.cms.delete(b.dataset.cm)):state.cms.add(b.dataset.cm);render()}
     else if(b.dataset.tcm){state.tcm=b.dataset.tcm;render()}
     else if(b.dataset.range){state.range=b.dataset.range;render()}
@@ -156,8 +159,9 @@ async function loadDs(id){
   if(id==="edd"){setupEdd();render();return}
   const cols=state.store.columns, rows=state.store.rows;
   state.numCols=cols.filter(c=>{if(isMeta(c))return false;const vals=rows.slice(0,400).map(r=>r[c]).filter(v=>v!==""&&v!=null);return vals.length&&vals.filter(v=>!isNaN(num(v))).length/vals.length>=.6});
-  const pref=["Close Price","Open Price","High Price","Low Price","Volume","Open Interest"];
-  state.factors=new Set(pref.filter(p=>state.numCols.includes(p)).slice(0,2).length?pref.filter(p=>state.numCols.includes(p)).slice(0,2):state.numCols.slice(0,2));
+  const pref=["Close Price","Open Interest"];
+  const got=pref.filter(p=>state.numCols.includes(p));
+  state.factors=new Set(got.length?got:state.numCols.slice(0,2));
   state.expCol=cols.find(c=>/^expiry date$/i.test(c));
   const exps=state.expCol?[...new Set(rows.map(r=>r[state.expCol]).filter(Boolean))].sort((a,b)=>parseExp(a)-parseExp(b)):[];
   $("#contract").innerHTML=`<option value="nearest">Nearest contract</option>`+exps.map(e=>`<option>${esc(e)}</option>`).join("");
@@ -187,7 +191,7 @@ function buildSeries(factor){
   let all=ids.map((id,i)=>{
     const {rows,label}=pickRows(id);
     const byT=new Map();
-    rows.forEach(r=>{const v=num(r[factor]);if(!isNaN(v))byT.set(new Date(r._date+"T00:00:00").getTime(),v)});
+    rows.forEach(r=>{const v=num(r[factor]);if(!isNaN(v)&&!(isPrice(factor)&&v<=0))byT.set(new Date(r._date+"T00:00:00").getTime(),v)});
     return {id,name:cmName(id),label,ci:IDX.commodities.findIndex(c=>c.id===id),pts:[...byT].sort((a,b)=>a[0]-b[0])};
   }).filter(s=>s.pts.length);
   const maxT=Math.max(...all.flatMap(s=>s.pts.map(p=>p[0])),0), t0=rangeStart(maxT);
@@ -231,6 +235,7 @@ function attachHover(card,series,geo){
 }
 
 function renderChart(){
+  if(state.fmode==="single")return renderSingle();
   const facs=state.numCols.filter(c=>state.factors.has(c));
   if(!facs.length){$("#view").innerHTML='<p class="empty">Tick at least one factor above to draw a chart.</p>';$("#meta").textContent="";return}
   const ids=IDX.commodities.map(c=>c.id).filter(id=>state.cms.has(id));
@@ -275,6 +280,8 @@ function render(){
   document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===state.view));
   document.querySelectorAll("[data-ds]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ds===state.ds));
   document.querySelectorAll("[data-cm]").forEach(b=>b.setAttribute("aria-pressed",state.cms.has(b.dataset.cm)));
+  document.querySelectorAll("[data-fcm]").forEach(b=>b.setAttribute("aria-pressed",state.fmode==="single"?b.dataset.fcm===state.fcm:state.cms.has(b.dataset.fcm)));
+  document.querySelectorAll("[data-fmode]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.fmode===state.fmode));
   document.querySelectorAll("[data-tcm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tcm===state.tcm));
   document.querySelectorAll("[data-range]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.range===state.range));
   $("#contract").value=state.contract;
@@ -358,6 +365,57 @@ function renderEdd(){
     CUR={head,body};
     $("#view").innerHTML=`<div class="scroll"><table><thead><tr>${head.map((h,i)=>`<th ${i?"":'style="text-align:left"'}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body.map((r,ri)=>`<tr${ri===body.length-1?' style="font-weight:700"':""}><th>${esc(r[0])}</th>${r.slice(1).map(v=>`<td>${esc(v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
   }
+}
+
+/* ---------- single commodity chart: all chosen factors on one chart ---------- */
+function isPrice(f){return /price/i.test(f)}
+function singleBuild(){
+  const {rows,label}=pickRows(state.fcm);
+  const facs=state.numCols.filter(c=>state.factors.has(c));
+  let per=facs.map(f=>{const by=new Map();rows.forEach(r=>{const v=num(r[f]);if(isNaN(v)||(isPrice(f)&&v<=0))return;by.set(new Date(r._date+"T00:00:00").getTime(),v)});
+    return {f,idx:state.numCols.indexOf(f),pts:[...by].sort((a,b)=>a[0]-b[0])}}).filter(s=>s.pts.length);
+  const maxT=Math.max(0,...per.flatMap(s=>s.pts.map(p=>p[0]))),t0=rangeStart(maxT);
+  per.forEach(s=>{s.pts=s.pts.filter(p=>p[0]>=t0);s.raw=s.pts.map(p=>p[1])});
+  per=per.filter(s=>s.pts.length);
+  const split=!state.rebase&&per.some(s=>isPrice(s.f))&&per.some(s=>!isPrice(s.f));
+  per.forEach(s=>{s.axis=split&&!isPrice(s.f)?"R":"L";s.color=PAL[s.idx%PAL.length];
+    if(state.rebase){const b=s.pts[0][1];s.pts=s.pts.map(p=>[p[0],b?p[1]/b*100:p[1]])}});
+  return {per,label,split};
+}
+function renderSingle(){
+  const name=cmName(state.fcm);
+  if(!state.numCols.some(c=>state.factors.has(c))){$("#view").innerHTML='<p class="empty">Tick at least one factor above to draw the chart.</p>';$("#meta").textContent="";return}
+  const {per,label,split}=singleBuild();
+  if(!per.length){$("#view").innerHTML='<p class="empty">No values for this commodity and selection yet.</p>';$("#meta").textContent="";return}
+  const W=900,H=420,L=72,R=split?74:18,T=14,B=34;
+  const xs=per.flatMap(s=>s.pts.map(p=>p[0]));let x0=Math.min(...xs),x1=Math.max(...xs);if(x0===x1){x0-=864e5;x1+=864e5}
+  const ext=ax=>{const v=per.filter(s=>s.axis===ax).flatMap(s=>s.pts.map(p=>p[1]));if(!v.length)return null;let a=Math.min(...v),b=Math.max(...v);if(a===b){a*=.99;b=b*1.01||1}const p=(b-a)*.08;return [a-p,b+p]};
+  const eL=ext("L"),eR=ext("R"),X=t=>L+(t-x0)/(x1-x0)*(W-L-R),Y=(v,e)=>T+(1-(v-e[0])/(e[1]-e[0]))*(H-T-B);
+  let g="";
+  for(let i=0;i<=5;i++){const y=T+(H-T-B)*i/5;g+=`<line x1="${L}" x2="${W-R}" y1="${y}" y2="${y}" stroke="var(--grid)"/><text x="${L-7}" y="${y+4}" text-anchor="end">${fmtN(eL[1]-(eL[1]-eL[0])*i/5)}</text>`;
+    if(eR)g+=`<text x="${W-R+7}" y="${y+4}">${fmtN(eR[1]-(eR[1]-eR[0])*i/5)}</text>`}
+  g+=`<text transform="translate(14 ${(H-B)/2}) rotate(-90)" text-anchor="middle">${state.rebase?"Index (start = 100)":split?"Price":"Value"}</text>`;
+  if(eR)g+=`<text transform="translate(${W-10} ${(H-B)/2}) rotate(90)" text-anchor="middle">${esc(per.filter(s=>s.axis==="R").map(s=>s.f).join(" / "))}</text>`;
+  for(let i=0;i<=6;i++){const t=x0+(x1-x0)*i/6;g+=`<text x="${X(t)}" y="${H-10}" text-anchor="${i==0?"start":i==6?"end":"middle"}">${new Date(t).toLocaleDateString("en-IN",{day:"2-digit",month:"short"})}</text>`}
+  const lines=per.map(s=>{const e=s.axis==="R"?eR:eL;
+    const d=s.pts.map((p,i)=>(i?"L":"M")+X(p[0]).toFixed(1)+" "+Y(p[1],e).toFixed(1)).join("");
+    const dots=s.pts.length<=45?s.pts.map(p=>`<circle cx="${X(p[0]).toFixed(1)}" cy="${Y(p[1],e).toFixed(1)}" r="2.6" fill="${s.color}"/>`).join(""):"";
+    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.2" stroke-dasharray="${s.axis==="R"?"7 4":""}" stroke-linejoin="round"/>${dots}`}).join("");
+  const legend=per.map(s=>`<span><svg width="26" height="10"><line x1="0" x2="26" y1="5" y2="5" stroke="${s.color}" stroke-width="2.5" stroke-dasharray="${s.axis==="R"?"6 3":""}"/></svg>${esc(s.f)}${split?` <small style="color:var(--mute)">(${s.axis==="R"?"right":"left"} axis)</small>`:""}</span>`).join("");
+  const fl=ms=>new Date(ms).toLocaleDateString("en-IN",{day:"2-digit",month:"short",year:"numeric"});
+  const stats=per.map(s=>{const v=s.raw,last=v[v.length-1],prev=v.length>1?v[v.length-2]:null,first=v[0],dd=prev?last-prev:null,rc=first?(last-first)/first*100:0;
+    return `<tr><th>${esc(s.f)}</th><td>${fmtN(last)}</td><td class="${dd==null?"":dd>=0?"up":"dn"}">${dd==null?"—":(dd>=0?"+":"")+fmtN(dd)}</td><td class="${rc>=0?"up":"dn"}">${rc>=0?"+":""}${rc.toFixed(2)}%</td><td>${fmtN(Math.min(...v))}</td><td>${fmtN(Math.max(...v))}</td><td>${fl(s.pts[s.pts.length-1][0])}</td></tr>`}).join("");
+  $("#meta").textContent=`${name}${label?` · contract ${label}`:""} · range ${state.range} · latest data ${fl(Math.max(...xs))} · hover the chart to read exact values`;
+  $("#view").innerHTML=`<div class="legend">${legend}</div><div class="card" id="sc"><h3>${esc(name)}${label?` · ${esc(label)}`:""}${state.rebase?" (start = 100)":""}</h3><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(name)} chart">${g}${lines}<line class="xh" y1="${T}" y2="${H-B}" stroke="var(--mute)" stroke-dasharray="3 3" visibility="hidden"/><rect class="hit" x="${L}" y="${T}" width="${W-L-R}" height="${H-T-B}" fill="transparent"/></svg><div class="tip"></div></div><h2>Summary for the selected range</h2><div class="scroll"><table><thead><tr><th>Factor</th><th>Latest</th><th>Change vs previous day</th><th>Change over range</th><th>Lowest</th><th>Highest</th><th>Latest date</th></tr></thead><tbody>${stats}</tbody></table></div>`;
+  const card=$("#sc"),svg=card.querySelector("svg"),tip=card.querySelector(".tip"),xh=svg.querySelector(".xh"),hit=svg.querySelector(".hit");
+  const times=[...new Set(xs)].sort((a,b)=>a-b);
+  const move=e=>{const r=svg.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*W,t=x0+(px-L)/(W-L-R)*(x1-x0);
+    let best=times[0];times.forEach(x=>{if(Math.abs(x-t)<Math.abs(best-t))best=x});
+    const cx=X(best);xh.setAttribute("x1",cx);xh.setAttribute("x2",cx);xh.setAttribute("visibility","visible");
+    tip.innerHTML=`<b>${fl(best)}</b><br>`+per.map(s=>{const i=s.pts.findIndex(p=>p[0]===best);return `<span style="color:inherit">● ${esc(s.f)}: ${i<0?"—":fmtN(s.raw[i])}</span>`}).join("<br>");
+    tip.style.display="block";const cr=card.getBoundingClientRect();let l=e.clientX-cr.left+14;if(l>cr.width-190)l=e.clientX-cr.left-190;tip.style.left=l+"px";tip.style.top=(e.clientY-cr.top+10)+"px"};
+  hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);
+  hit.addEventListener("pointerleave",()=>{tip.style.display="none";xh.setAttribute("visibility","hidden")});
 }
 
 /* ---------- EDD stock vs Open Interest (combined chart) ---------- */
