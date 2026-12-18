@@ -45,14 +45,18 @@ def get_token(sess, page_url):
     return m.group(1)
 
 def candidate_expiries(ds):
+    """One group per month. NCDEX contracts expire on the 20th, or the working day before it when the
+    20th is a weekend or holiday (for example 18-Dec-2026 or 19-Mar-2027), so each group lists those days."""
     today = dt.datetime.now(IST).date()
-    out, seen = [], set()
+    groups, seen = [], set()
     for off in range(-ds.get("months_back", 12), ds.get("months_ahead", 8) + 1):
         y, m = divmod(today.year * 12 + today.month - 1 + off, 12)
-        d = dt.date(y, m + 1, ds.get("expiry_day", 20))
-        out.append(d.strftime("%d-%b-%Y")); seen.add(out[-1])
-    out += [e for e in ds.get("extra_expiries", []) if e not in seen]
-    return out
+        top = dt.date(y, m + 1, ds.get("expiry_day", 20))
+        g = [(top - dt.timedelta(n)) for n in range(0, 8)]
+        g = [d.strftime("%d-%b-%Y") for d in g if d.weekday() < 5]
+        groups.append(g); seen.update(g)
+    groups += [[e] for e in ds.get("extra_expiries", []) if e not in seen]
+    return groups
 
 def fetch_contract(sess, ds, token, symbol, expiry):
     keys = [k for k, _ in FIELDS]
@@ -85,39 +89,43 @@ def fetch_contract(sess, ds, token, symbol, expiry):
 def run_datatable(cfg, ds):
     sess = requests.Session()
     token = get_token(sess, ds["page_url"])
-    out, errors, empty, rejected, shown = [], 0, 0, 0, 0
-    tried = 0
+    out, errors, empty, rejected, shown, tried = [], 0, 0, 0, 0, 0
+    groups = candidate_expiries(ds)
     for c in cfg["commodities"]:
-        got = 0
-        for exp in candidate_expiries(ds):
-            tried += 1
-            for attempt in range(3):
-                try:
-                    recs = fetch_contract(sess, ds, token, c["symbol"], exp)
-                    break
-                except PermissionError:
-                    token = get_token(sess, ds["page_url"]); recs = None
-                except Rejected as e:               # NCDEX refused this contract: do not retry
-                    rejected += 1; recs = None
-                    if shown < 3:
-                        print(f"  {c['id']} {exp}: NCDEX said {e}", file=sys.stderr); shown += 1
-                    break
-                except Exception as e:
-                    print(f"  {c['id']} {exp}: {e}", file=sys.stderr); recs = None; errors += 1; time.sleep(2)
-            if not recs:
-                empty += 1; continue
-            for rec in recs:
-                row = {"_commodity": c["id"]}
-                for k, label in FIELDS:
-                    row[label] = strip_tags(rec.get(k, ""))
-                for k, v in rec.items():                     # keep any extra fields NCDEX adds
-                    if k not in dict(FIELDS): row[k] = strip_tags(v)
-                d = parse_date(row.get("Date", ""))
-                row["_date"] = d.isoformat() if d else ""
-                out.append(row); got += 1
-            time.sleep(0.5)
-        print(f"[{ds['id']}] {c['name']}: {got} rows")
-    print(f"[{ds['id']}] {len(out)} rows total, {empty} empty expiries ({rejected} refused by NCDEX), {errors} errors")
+        got, contracts = 0, []
+        for group in groups:                       # one group per month: try each possible expiry day
+            for exp in group:
+                tried += 1
+                recs = None
+                for attempt in range(3):
+                    try:
+                        recs = fetch_contract(sess, ds, token, c["symbol"], exp)
+                        break
+                    except PermissionError:
+                        token = get_token(sess, ds["page_url"])
+                    except Rejected as e:          # NCDEX has no such contract: do not retry
+                        rejected += 1
+                        if shown < 3:
+                            print(f"  {c['id']} {exp}: NCDEX said {e}", file=sys.stderr); shown += 1
+                        break
+                    except Exception as e:
+                        print(f"  {c['id']} {exp}: {e}", file=sys.stderr); errors += 1; time.sleep(2)
+                if not recs:
+                    empty += 1; continue
+                for rec in recs:
+                    row = {"_commodity": c["id"]}
+                    for k, label in FIELDS:
+                        row[label] = strip_tags(rec.get(k, ""))
+                    for k, v in rec.items():                 # keep any extra fields NCDEX adds
+                        if k not in dict(FIELDS): row[k] = strip_tags(v)
+                    d = parse_date(row.get("Date", ""))
+                    row["_date"] = d.isoformat() if d else ""
+                    out.append(row); got += 1
+                contracts.append(exp)
+                time.sleep(0.5)
+                break                              # found this month's contract; skip the other days
+        print(f"[{ds['id']}] {c['name']}: {got} rows, contracts: {', '.join(contracts) or 'none'}")
+    print(f"[{ds['id']}] {len(out)} rows total, {empty} empty tries ({rejected} refused by NCDEX), {errors} errors")
     if not out and tried and rejected == tried:
         raise RuntimeError("NCDEX refused every request. The request format probably differs from the browser's; send the Payload 'View source' text.")
     return out
