@@ -200,6 +200,13 @@ def main():
     failed = False
     for ds in cfg["datasets"]:
         if not ds.get("enabled"): continue
+        if ds.get("type") == "news":
+            try:
+                import news
+                news.update(cfg, ds, DATA / "news.json")
+            except Exception as e:                    # news problems must never stop the price data
+                print(f"[{ds['id']}] FAILED: {e}", file=sys.stderr)
+            continue
         try:
             rows = (run_datatable(cfg, ds) if ds.get("type") == "datatable" else
                     run_edd(cfg, ds) if ds.get("type") == "edd_pdf" else run_file(cfg, ds))

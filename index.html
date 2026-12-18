@@ -51,6 +51,17 @@ svg text{fill:var(--mute);font:11px system-ui}
 .lg{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:4px 10px;border-radius:999px;cursor:pointer;font:inherit;font-size:13px;display:inline-flex;gap:7px;align-items:center}
 .lg[aria-pressed=false]{opacity:.38;text-decoration:line-through}
 .cwrap{position:relative;display:inline-block}
+.nl{list-style:none;margin:0;padding:0}
+.nl li{padding:10px 0 10px 18px;border-bottom:1px solid var(--line);position:relative}
+.nl li::before{content:"";position:absolute;left:2px;top:19px;width:8px;height:8px;border-radius:50%;background:var(--bullet,var(--accent))}
+.nl a{color:var(--ink);font-weight:600;text-decoration:none;font-size:15.5px}
+.nl a:hover{text-decoration:underline;color:var(--accent)}
+.nm{color:var(--mute);font-size:13px;margin-top:2px;display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center}
+.tag{border:1px solid var(--line);border-radius:999px;padding:0 8px;font-size:12px}
+.tag.ok{color:var(--c1);border-color:var(--c1)}
+.dh{font:700 15px/1.2 Georgia,serif;margin:22px 0 2px;color:var(--accent)}
+.note{color:var(--mute);font-size:12.5px;margin:14px 0 0;max-width:80ch}
+#nq{padding:7px 10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:4px;font:inherit;min-width:220px}
 .sw{width:18px;height:10px;display:inline-block;border-radius:2px}
 .sw.ln{height:3px;border-radius:0}
 </style>
@@ -75,6 +86,14 @@ svg text{fill:var(--mute);font:11px system-ui}
   <label class="chk"><input type="checkbox" id="rebase"> Start all lines at 100</label>
 </div>
 <div class="bar" id="factorbar"><div class="group"><span class="lbl">Factors to compare</span><span class="fx" id="fx"></span></div></div>
+
+<div class="bar" id="newsbar" hidden>
+  <div class="group"><span class="lbl">Commodities</span><span id="ncm" class="group"></span></div>
+  <div class="group"><span class="lbl">Show</span><span id="ntype" class="group"></span></div>
+  <div class="group"><span class="lbl">Period</span><span id="nday" class="group"></span></div>
+  <label class="chk"><input type="checkbox" id="ntrust" checked> Trusted sources only</label>
+  <input type="search" id="nq" placeholder="Search headlines…" aria-label="Search headlines">
+</div>
 
 <div class="bar" id="combobar" hidden>
   <div class="group"><span class="lbl">Commodity</span><span id="ccm" class="group"></span></div>
@@ -101,7 +120,7 @@ svg text{fill:var(--mute);font:11px system-ui}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const COLORS=["var(--c1)","var(--c2)","var(--c3)"], DASH=["","6 3","2 3"];
-const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false,eddDate:null,eddLoc:"ALL",fmode:"single",fcm:null,ccm:"JEERA",crange:"3M",chide:new Set(),fut:null,eddS:null};
+const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false,eddDate:null,eddLoc:"ALL",fmode:"single",ncms:new Set(),ntype:"ALL",nday:30,ntrust:true,nq:"",news:null,fcm:null,ccm:"JEERA",crange:"3M",chide:new Set(),fut:null,eddS:null};
 let IDX=null,CUR=null;
 
 const num=v=>{if(v==null)return NaN;const t=String(v).replace(/[,\s%₹]/g,"");return /^[-+]?\d*\.?\d+$/.test(t)?parseFloat(t):NaN};
@@ -133,6 +152,9 @@ async function init(){
     else if(b.dataset.cm){state.cms.has(b.dataset.cm)?(state.cms.size>1&&state.cms.delete(b.dataset.cm)):state.cms.add(b.dataset.cm);render()}
     else if(b.dataset.tcm){state.tcm=b.dataset.tcm;render()}
     else if(b.dataset.range){state.range=b.dataset.range;render()}
+    else if(b.dataset.ncm){state.ncms.has(b.dataset.ncm)?(state.ncms.size>1&&state.ncms.delete(b.dataset.ncm)):state.ncms.add(b.dataset.ncm);render()}
+    else if(b.dataset.ntype){state.ntype=b.dataset.ntype;render()}
+    else if(b.dataset.nday){state.nday=+b.dataset.nday;render()}
     else if(b.dataset.ccm){state.ccm=b.dataset.ccm;state.chide=new Set();render()}
     else if(b.dataset.crange){state.crange=b.dataset.crange;render()}
     else if(b.dataset.ser){const k=b.dataset.ser;state.chide.has(k)?state.chide.delete(k):state.chide.add(k);render()}
@@ -141,6 +163,12 @@ async function init(){
   $("#rebase").onchange=e=>{state.rebase=e.target.checked;render()};
   $("#flip").onclick=()=>{state.flip=!state.flip;render()};
   $("#csv").onclick=csv; $("#eddcsv").onclick=csv; $("#ccsv").onclick=csv;
+  IDX.commodities.forEach(c=>state.ncms.add(c.id));
+  $("#ncm").innerHTML=IDX.commodities.map((c,i)=>`<button class="pill" data-ncm="${c.id}"><span class="dot" style="background:${COLORS[i%3]}"></span>${esc(c.name)}</button>`).join("");
+  $("#ntype").innerHTML=[["ALL","All"],["News","News"],["Analysis","Analysis"]].map(([v,l])=>`<button class="pill" data-ntype="${v}">${l}</button>`).join("");
+  $("#nday").innerHTML=[[7,"7 days"],[30,"30 days"],[90,"90 days"]].map(([v,l])=>`<button class="pill" data-nday="${v}">${l}</button>`).join("");
+  $("#ntrust").onchange=e=>{state.ntrust=e.target.checked;render()};
+  $("#nq").oninput=e=>{state.nq=e.target.value.toLowerCase();renderNews();$("#nq").focus()};
   $("#ccm").innerHTML=IDX.commodities.map(c=>`<button class="pill" data-ccm="${c.id}">${esc(c.name)}</button>`).join("");
   $("#crange").innerHTML=["1M","3M","6M","1Y","All"].map(r=>`<button class="pill" data-crange="${r}">${r}</button>`).join("");
   $("#totonly").onclick=()=>{const d=comboBuild();state.chide=new Set(d.series.filter(s=>!s.total).map(s=>s.key));render()};
@@ -152,6 +180,9 @@ async function init(){
 
 async function loadDs(id){
   state.ds=id;
+  if(id==="news"){
+    try{state.news=await (await fetch(`data/news.json?t=${Date.now()}`)).json()}catch(e){state.news={items:[]}}
+    render();return}
   if(id==="combo"){
     const get=async n=>{try{return await (await fetch(`data/${n}.json?t=${Date.now()}`)).json()}catch(e){return {rows:[]}}};
     state.fut=await get("futures");state.eddS=await get("edd");render();return}
@@ -273,8 +304,11 @@ function renderTable(){
 }
 
 function render(){
-  const ch=state.view==="chart", edd=state.ds==="edd", combo=state.ds==="combo";
-  $("#chartbar").hidden=edd||combo||!ch;$("#factorbar").hidden=edd||combo||!ch;$("#tablebar").hidden=edd||combo||ch;$("#eddbar").hidden=!edd;$("#combobar").hidden=!combo;
+  const ch=state.view==="chart", edd=state.ds==="edd", combo=state.ds==="combo", nws=state.ds==="news";
+  $("#chartbar").hidden=edd||combo||nws||!ch;$("#factorbar").hidden=edd||combo||nws||!ch;$("#tablebar").hidden=edd||combo||nws||ch;$("#eddbar").hidden=!edd;$("#combobar").hidden=!combo;$("#newsbar").hidden=!nws;
+  document.querySelectorAll("[data-ncm]").forEach(b=>b.setAttribute("aria-pressed",state.ncms.has(b.dataset.ncm)));
+  document.querySelectorAll("[data-ntype]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ntype===state.ntype));
+  document.querySelectorAll("[data-nday]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.nday===state.nday));
   document.querySelectorAll("[data-ccm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ccm===state.ccm));
   document.querySelectorAll("[data-crange]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.crange===state.crange));
   document.querySelectorAll("[data-view]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.view===state.view));
@@ -285,7 +319,7 @@ function render(){
   document.querySelectorAll("[data-tcm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tcm===state.tcm));
   document.querySelectorAll("[data-range]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.range===state.range));
   $("#contract").value=state.contract;
-  if(combo)renderCombo();else if(edd)renderEdd();else ch?renderChart():renderTable();
+  if(nws)renderNews();else if(combo)renderCombo();else if(edd)renderEdd();else ch?renderChart():renderTable();
 }
 
 /* ---------- EDD wise stock ---------- */
@@ -416,6 +450,26 @@ function renderSingle(){
     tip.style.display="block";const cr=card.getBoundingClientRect();let l=e.clientX-cr.left+14;if(l>cr.width-190)l=e.clientX-cr.left-190;tip.style.left=l+"px";tip.style.top=(e.clientY-cr.top+10)+"px"};
   hit.addEventListener("pointermove",move);hit.addEventListener("pointerdown",move);
   hit.addEventListener("pointerleave",()=>{tip.style.display="none";xh.setAttribute("visibility","hidden")});
+}
+
+/* ---------- news and analysis ---------- */
+function renderNews(){
+  const items=(state.news&&state.news.items)||[];
+  if(!items.length){$("#meta").textContent="";$("#view").innerHTML='<p class="empty">No headlines collected yet. They appear after the next successful run of the workflow (Actions tab).</p>';return}
+  const cutoff=Date.now()-state.nday*864e5;
+  const list=items.filter(i=>state.ncms.has(i.commodity)&&(state.ntype==="ALL"||i.kind===state.ntype)&&(!state.ntrust||i.trusted)
+    &&new Date(i.published).getTime()>=cutoff&&(!state.nq||(i.title+" "+i.source).toLowerCase().includes(state.nq)))
+    .sort((a,b)=>b.published.localeCompare(a.published));
+  const upd=state.news.updated?new Date(state.news.updated).toLocaleString("en-IN"):"";
+  $("#meta").textContent=`${list.length} headline${list.length===1?"":"s"} · last collected ${upd}`;
+  if(!list.length){$("#view").innerHTML=`<p class="empty">Nothing matches these filters.${state.ntrust?" Try switching off “Trusted sources only”.":""}</p>`;return}
+  let html="",day="";
+  list.forEach(i=>{
+    const d=new Date(i.published),dk=d.toLocaleDateString("en-IN",{weekday:"long",day:"2-digit",month:"long",year:"numeric"});
+    if(dk!==day){if(day)html+="</ul>";html+=`<div class="dh">${dk}</div><ul class="nl">`;day=dk}
+    const ci=IDX.commodities.findIndex(c=>c.id===i.commodity),safe=/^https?:\/\//.test(i.link)?i.link:"#";
+    html+=`<li style="--bullet:${COLORS[ci%3]}"><a href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${esc(i.title)}</a><div class="nm"><span>${esc(i.source)}</span><span>${d.toLocaleTimeString("en-IN",{hour:"2-digit",minute:"2-digit"})}</span><span class="tag">${esc(cmName(i.commodity))}</span><span class="tag">${esc(i.kind)}</span>${i.trusted?'<span class="tag ok">trusted source</span>':'<span class="tag">other source</span>'}</div></li>`});
+  $("#view").innerHTML=html+`</ul><p class="note">Headlines and links only, gathered automatically from public news feeds. “Trusted source” means the publisher is on a list of mainstream media, exchange and government names kept in sources.json. It does not mean the article is correct, so check the original before you rely on it. This is not investment advice.</p>`;
 }
 
 /* ---------- EDD stock vs Open Interest (combined chart) ---------- */

@@ -68,6 +68,78 @@
       "enabled": false,
       "url": "FILL-ME",
       "format": "csv"
+    },
+    {
+      "id": "news",
+      "name": "News & analysis",
+      "type": "news",
+      "enabled": true,
+      "max_age_days": 90,
+      "max_items": 500,
+      "queries": {
+        "JEERA": [
+          "jeera price",
+          "cumin NCDEX",
+          "jeera Unjha market",
+          "cumin seed outlook"
+        ],
+        "TURMERIC": [
+          "turmeric price",
+          "turmeric NCDEX",
+          "haldi price",
+          "turmeric Erode Nizamabad market"
+        ],
+        "CORIANDER": [
+          "coriander price",
+          "dhaniya price",
+          "coriander seed NCDEX",
+          "coriander Kota Gondal market"
+        ]
+      },
+      "keywords": {
+        "JEERA": [
+          "jeera",
+          "cumin",
+          "zeera"
+        ],
+        "TURMERIC": [
+          "turmeric",
+          "haldi"
+        ],
+        "CORIANDER": [
+          "coriander",
+          "dhaniya",
+          "dhania"
+        ]
+      },
+      "trusted": [
+        "BusinessLine",
+        "Business Line",
+        "Economic Times",
+        "Business Standard",
+        "Mint",
+        "Livemint",
+        "Financial Express",
+        "Reuters",
+        "Bloomberg",
+        "Moneycontrol",
+        "The Hindu",
+        "Hindustan Times",
+        "Times of India",
+        "Indian Express",
+        "CNBC",
+        "Zee Business",
+        "Krishi Jagran",
+        "PIB",
+        "Press Information Bureau",
+        "Spices Board",
+        "NCDEX",
+        "Kotak",
+        "Sharekhan",
+        "Angel One",
+        "Commodity Online"
+      ],
+      "extra_feeds": []
     }
   ]
 }
