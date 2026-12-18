@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-18T15:40:21+05:30",
+ "updated": "2026-12-18T16:29:43+05:30",
  "commodities": [
   {
    "id": "JEERA",
@@ -22,6 +22,10 @@
   {
    "id": "futures",
    "name": "Futures prices"
+  },
+  {
+   "id": "news",
+   "name": "News & analysis"
   }
  ]
 }
