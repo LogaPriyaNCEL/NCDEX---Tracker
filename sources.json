@@ -154,7 +154,7 @@
       "name": "Top 10 client positions",
       "type": "top10",
       "enabled": true,
-      "days_back": 0
+      "days_back": 30
     }
   ]
 }
