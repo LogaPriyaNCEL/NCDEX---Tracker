@@ -56,7 +56,13 @@ def update(cfg, ds, path):
     old = json.loads(path.read_text()) if path.exists() else {"items": []}
     items = {(i["link"], i["commodity"]): i for i in old.get("items", [])}
     fetched = 0
-    jobs = [(cid, google_url(q, min(days, 90))) for cid, qs in ds.get("queries", {}).items() for q in qs]
+    recent = int(ds.get("recent_days", 2))             # a second, very recent search, so today's stories are not crowded out
+    jobs = []
+    for cid, qs in ds.get("queries", {}).items():
+        for q in qs:
+            jobs.append((cid, google_url(q, min(days, 90))))
+            if recent and recent < days:
+                jobs.append((cid, google_url(q, recent)))
     jobs += [(None, u) for u in ds.get("extra_feeds", [])]
     for cid, url in jobs:
         text = get(url)
