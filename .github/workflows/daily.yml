@@ -1,11 +1,11 @@
 name: Fetch NCDEX data
 on:
-  schedule:
-    - cron: "30 2 * * 2-6"
-    - cron: "30 5 * * 2-6"
-    - cron: "30 12 * * 1-5"
-    - cron: "30 16 * * 1-5"
-    - cron: "0 18 * * 1-5"
+  schedule:    
+  - cron: "30 2 * * 1-6"
+  - cron: "30 5 * * 1-6"
+  - cron: "30 12 * * 1-5"
+  - cron: "30 16 * * 1-5"
+  - cron: "0 18 * * 1-5"
   push:
     paths:
       - "*.pdf"
