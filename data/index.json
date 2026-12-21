@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-21T14:08:47+05:30",
+ "updated": "2026-12-21T16:50:06+05:30",
  "commodities": [
   {
    "id": "JEERA",
@@ -12,6 +12,10 @@
   {
    "id": "CORIANDER",
    "name": "Coriander"
+  },
+  {
+   "id": "PEPPER",
+   "name": "Pepper"
   }
  ],
  "datasets": [
@@ -26,6 +30,10 @@
   {
    "id": "news",
    "name": "News & analysis"
+  },
+  {
+   "id": "top10",
+   "name": "Top 10 client positions"
   }
  ]
 }
