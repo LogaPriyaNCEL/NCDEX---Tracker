@@ -109,6 +109,7 @@ svg text{fill:var(--mute);font:11px system-ui}
   <button class="act" id="eddcsv">Download CSV</button>
 </div>
 
+<div class="bar" id="top10bar" hidden><div class="group"><span class="lbl">Commodity</span><span id="top10cm" class="group"></span></div><div class="group"><span class="lbl">Ranks</span><span id="top10ranks" class="group"></span></div><div class="group"><span class="lbl">Position</span><span id="top10type" class="group"></span></div><div class="group"><span class="lbl">Range</span><span id="top10range" class="group"></span></div><button class="act" id="top10csv">Download CSV</button></div>
 <div class="bar" id="tablebar" hidden>
   <div class="group"><span class="lbl">Commodity</span><span id="tcm" class="group"></span></div>
   <button class="act" id="flip">Flip table</button><button class="act" id="csv">Download CSV</button>
@@ -120,7 +121,7 @@ svg text{fill:var(--mute);font:11px system-ui}
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const COLORS=["var(--c1)","var(--c2)","var(--c3)"], DASH=["","6 3","2 3"];
-const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false,eddDate:null,eddLoc:"ALL",fmode:"single",ncms:new Set(),ntype:"ALL",nday:30,ntrust:true,nq:"",news:null,fcm:null,ccm:"JEERA",crange:"3M",chide:new Set(),fut:null,eddS:null};
+const state={view:"chart",ds:null,store:null,cms:new Set(),tcm:null,contract:"nearest",range:"3M",rebase:false,factors:new Set(),flip:false,eddDate:null,eddLoc:"ALL",fmode:"single",ncms:new Set(),ntype:"ALL",nday:30,ntrust:true,nq:"",news:null,fcm:null,ccm:"JEERA",crange:"3M",chide:new Set(),fut:null,eddS:null,top10cm:"JEERA",top10ranks:new Set([1,2,3,4,5,6,7,8,9,10]),top10type:"ALL",top10range:"3M"};
 let IDX=null,CUR=null;
 
 const num=v=>{if(v==null)return NaN;const t=String(v).replace(/[,\s%₹]/g,"");return /^[-+]?\d*\.?\d+$/.test(t)?parseFloat(t):NaN};
@@ -158,8 +159,13 @@ async function init(){
     else if(b.dataset.ccm){state.ccm=b.dataset.ccm;state.chide=new Set();render()}
     else if(b.dataset.crange){state.crange=b.dataset.crange;render()}
     else if(b.dataset.ser){const k=b.dataset.ser;state.chide.has(k)?state.chide.delete(k):state.chide.add(k);render()}
+    else if(b.dataset.t10cm){state.top10cm=b.dataset.t10cm;render()}
+    else if(b.dataset.t10rank){const n=+b.dataset.t10rank;state.top10ranks.has(n)?(state.top10ranks.size>1&&state.top10ranks.delete(n)):state.top10ranks.add(n);render()}
+    else if(b.dataset.t10type){state.top10type=b.dataset.t10type;render()}
+    else if(b.dataset.t10range){state.top10range=b.dataset.t10range;render()}
   });
   $("#contract").onchange=e=>{state.contract=e.target.value;render()};
+  $("#top10csv").onclick=()=>downloadTop10Csv();
   $("#rebase").onchange=e=>{state.rebase=e.target.checked;render()};
   $("#flip").onclick=()=>{state.flip=!state.flip;render()};
   $("#csv").onclick=csv; $("#eddcsv").onclick=csv; $("#ccsv").onclick=csv;
@@ -180,6 +186,7 @@ async function init(){
 
 async function loadDs(id){
   state.ds=id;
+  if(id==="top10"){try{state.store=await (await fetch(`data/top10.json?t=${Date.now()}`)).json()}catch(e){state.store={rows:[]}}setupTop10();render();return}
   if(id==="news"){
     try{state.news=await (await fetch(`data/news.json?t=${Date.now()}`)).json()}catch(e){state.news={items:[]}}
     render();return}
@@ -304,8 +311,8 @@ function renderTable(){
 }
 
 function render(){
-  const ch=state.view==="chart", edd=state.ds==="edd", combo=state.ds==="combo", nws=state.ds==="news";
-  $("#chartbar").hidden=edd||combo||nws||!ch;$("#factorbar").hidden=edd||combo||nws||!ch;$("#tablebar").hidden=edd||combo||nws||ch;$("#eddbar").hidden=!edd;$("#combobar").hidden=!combo;$("#newsbar").hidden=!nws;
+  const ch=state.view==="chart", edd=state.ds==="edd", combo=state.ds==="combo", nws=state.ds==="news", t10=state.ds==="top10";
+  $("#chartbar").hidden=edd||combo||nws||t10||!ch;$("#factorbar").hidden=edd||combo||nws||t10||!ch;$("#tablebar").hidden=edd||combo||nws||t10||ch;$("#eddbar").hidden=!edd;$("#combobar").hidden=!combo;$("#newsbar").hidden=!nws;$("#top10bar").hidden=!t10;
   document.querySelectorAll("[data-ncm]").forEach(b=>b.setAttribute("aria-pressed",state.ncms.has(b.dataset.ncm)));
   document.querySelectorAll("[data-ntype]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ntype===state.ntype));
   document.querySelectorAll("[data-nday]").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.nday===state.nday));
@@ -319,7 +326,49 @@ function render(){
   document.querySelectorAll("[data-tcm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.tcm===state.tcm));
   document.querySelectorAll("[data-range]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.range===state.range));
   $("#contract").value=state.contract;
-  if(nws)renderNews();else if(combo)renderCombo();else if(edd)renderEdd();else ch?renderChart():renderTable();
+  if(nws)renderNews();else if(combo)renderCombo();else if(edd)renderEdd();else if(t10)renderTop10();else ch?renderChart():renderTable();
+}
+
+
+function setupTop10(){
+  $("#top10cm").innerHTML=["JEERA","TURMERIC","CORIANDER","PEPPER"].map(c=>'<button class="pill" data-t10cm="'+c+'">'+c+'</button>').join("");
+  $("#top10ranks").innerHTML=Array.from({length:10},(_,i)=>'<button class="pill" data-t10rank="'+(i+1)+'">'+(i+1)+'</button>').join("");
+  $("#top10type").innerHTML=[["ALL","Long + Short + Net"],["LONG","Long OI"],["SHORT","Short OI"],["NET","Net position"]].map(x=>'<button class="pill" data-t10type="'+x[0]+'">'+x[1]+'</button>').join("");
+  $("#top10range").innerHTML=["1M","3M","6M","1Y","All"].map(x=>'<button class="pill" data-t10range="'+x+'">'+x+'</button>').join("");
+}
+function top10Rows(){
+  const rows=(state.store&&state.store.rows||[]).filter(r=>r._commodity===state.top10cm&&state.top10ranks.has(+r.rank));
+  const dates=[...new Set(rows.map(r=>r._date))].sort();
+  const max=dates[dates.length-1];if(!max)return [];
+  const months={"1M":1,"3M":3,"6M":6,"1Y":12}[state.top10range];let start="";
+  if(months){const d=new Date(max+"T00:00:00");d.setMonth(d.getMonth()-months);start=d.toISOString().slice(0,10)}
+  return dates.filter(d=>!start||d>=start).map(date=>{
+    const rs=rows.filter(r=>r._date===date);
+    const long=rs.reduce((a,r)=>a+(+r.long_qty||0),0),short=rs.reduce((a,r)=>a+(+r.short_qty||0),0);
+    return {date,long,short,net:long-short};
+  });
+}
+function renderTop10(){
+  const rows=top10Rows();
+  document.querySelectorAll("[data-t10cm]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t10cm===state.top10cm));
+  document.querySelectorAll("[data-t10rank]").forEach(b=>b.setAttribute("aria-pressed",state.top10ranks.has(+b.dataset.t10rank)));
+  document.querySelectorAll("[data-t10type]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t10type===state.top10type));
+  document.querySelectorAll("[data-t10range]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.t10range===state.top10range));
+  if(!rows.length){$("#meta").textContent="";$("#view").innerHTML='<p class="empty">No Top 10 historical reports are available for this selection yet. The chart will build as daily NCDEX reports are collected.</p>';return}
+  const W=900,H=360,L=66,R=20,T=24,B=54, vals=rows.flatMap(r=>state.top10type==="LONG"?[r.long]:state.top10type==="SHORT"?[r.short]:state.top10type==="NET"?[r.net]:[r.long,r.short,r.net]),lo=Math.min(0,...vals),hi=Math.max(1,...vals),pad=(hi-lo)*.08,y0=lo-pad,y1=hi+pad;
+  const X=i=>L+(rows.length<2?0:i/(rows.length-1))*(W-L-R),Y=v=>T+(y1-v)/(y1-y0)*(H-T-B);
+  let grid="",labels="";for(let i=0;i<=4;i++){const v=y0+(y1-y0)*i/4,y=Y(v);grid+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+y+'" y2="'+y+'" stroke="var(--grid)"/><text x="'+(L-8)+'" y="'+(y+4)+'" text-anchor="end">'+fmtN(v)+'</text>'}
+  rows.forEach((r,i)=>{if(i===0||i===rows.length-1||i%Math.max(1,Math.ceil(rows.length/6))===0)labels+='<text x="'+X(i)+'" y="'+(H-18)+'" text-anchor="middle">'+esc(fdShort(r.date))+'</text>'});
+  const area=(key,color,sign)=>{const pts=rows.map((r,i)=>[X(i),Y(sign*r[key])]);const base=Y(0);return '<path d="M '+pts[0][0]+' '+base+' '+pts.map(p=>'L '+p[0]+' '+p[1]).join(' ')+' L '+pts[pts.length-1][0]+' '+base+' Z" fill="'+color+'" opacity=".32"/><path d="'+pts.map((p,i)=>(i?'L':'M')+' '+p[0]+' '+p[1]).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2.5"/>'};
+  let plot="";if(state.top10type!=="SHORT")plot+=area("long","#3478c8",1);if(state.top10type!=="LONG")plot+=area("short","#e58a32",state.top10type==="ALL"?-1:1);
+  if(state.top10type==="ALL"||state.top10type==="NET"){plot+='<path d="'+rows.map((r,i)=>(i?'L':'M')+' '+X(i)+' '+Y(r.net)).join(' ')+'" fill="none" stroke="#222" stroke-width="2.5"/>'}
+  const last=rows[rows.length-1];$("#meta").textContent=state.top10cm+" · Rank "+[...state.top10ranks].sort((a,b)=>a-b).join(", ")+" · "+rows.length+" reporting dates · quantities in lots · latest long "+fmtN(last.long)+", short "+fmtN(last.short)+", net "+fmtN(last.net);
+  $("#view").innerHTML='<div class="card"><h3>Top 10 trading client position movement</h3><div class="legend"><span><i class="sw" style="background:#3478c8"></i>Long OI</span><span><i class="sw" style="background:#e58a32"></i>Short OI (below zero for comparison)</span><span><i class="sw ln" style="background:#222"></i>Net position</span></div><svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Top 10 position movement">'+grid+plot+labels+'</svg></div><div class="scroll" style="margin-top:12px"><table><thead><tr><th>Date</th><th>Long OI</th><th>Short OI</th><th>Net position</th></tr></thead><tbody>'+rows.map(r=>'<tr><th>'+esc(fd(r.date))+'</th><td>'+fmtN(r.long)+'</td><td>'+fmtN(r.short)+'</td><td>'+fmtN(r.net)+'</td></tr>').join("")+'</tbody></table></div>';
+}
+function downloadTop10Csv(){
+  const rows=top10Rows(),q=v=>'"'+String(v).replace(/"/g,'""')+'"';
+  const body=[["Date","Commodity","Ranks","Long OI","Short OI","Net position"],...rows.map(r=>[r.date,state.top10cm,[...state.top10ranks].sort((a,b)=>a-b).join(";"),r.long,r.short,r.net])];
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([body.map(r=>r.map(q).join(",")).join("\n")],{type:"text/csv"}));a.download="ncdex_top10_"+state.top10cm.toLowerCase()+".csv";a.click();
 }
 
 /* ---------- EDD wise stock ---------- */
