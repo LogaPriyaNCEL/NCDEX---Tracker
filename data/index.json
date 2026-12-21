@@ -1,35 +1,35 @@
 {
-  "updated": "2026-12-21T16:50:06+05:30",
-  "commodities": [
-    {
-      "id": "JEERA",
-      "name": "Jeera (Unjha)"
-    },
-    {
-      "id": "TURMERIC",
-      "name": "Turmeric"
-    },
-    {
-      "id": "CORIANDER",
-      "name": "Coriander"
-    }
-  ],
-  "datasets": [
-    {
-      "id": "edd",
-      "name": "EDD wise stock (NCCL)"
-    },
-    {
-      "id": "futures",
-      "name": "Futures prices"
-    },
-    {
-      "id": "news",
-      "name": "News & analysis"
-    },
-    {
-      "id": "top10",
-      "name": "Top 10 client positions"
-    }
-  ]
+ "updated": "2026-12-21T17:13:26+05:30",
+ "commodities": [
+  {
+   "id": "JEERA",
+   "name": "Jeera (Unjha)"
+  },
+  {
+   "id": "TURMERIC",
+   "name": "Turmeric"
+  },
+  {
+   "id": "CORIANDER",
+   "name": "Coriander"
+  }
+ ],
+ "datasets": [
+  {
+   "id": "edd",
+   "name": "EDD wise stock (NCCL)"
+  },
+  {
+   "id": "futures",
+   "name": "Futures prices"
+  },
+  {
+   "id": "news",
+   "name": "News & analysis"
+  },
+  {
+   "id": "top10",
+   "name": "Top 10 client positions"
+  }
+ ]
 }
