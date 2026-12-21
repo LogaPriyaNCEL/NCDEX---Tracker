@@ -207,6 +207,14 @@ def main():
             except Exception as e:                    # news problems must never stop the price data
                 print(f"[{ds['id']}] FAILED: {e}", file=sys.stderr)
             continue
+        if ds.get("type") == "top10":
+            try:
+                import top10
+                rows = top10.update(DATA / "top10.json", int(ds.get("days_back", 0)))
+                print(f"[{ds['id']}] {len(rows)} rows available")
+            except Exception as e:
+                print(f"[{ds['id']}] FAILED: {e}", file=sys.stderr); failed = True
+            continue
         try:
             rows = (run_datatable(cfg, ds) if ds.get("type") == "datatable" else
                     run_edd(cfg, ds) if ds.get("type") == "edd_pdf" else run_file(cfg, ds))
