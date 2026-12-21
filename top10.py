@@ -19,7 +19,12 @@ def parse_pdf(path):
         heading=re.match(r"^\s*([A-Z0-9_]+)\b",upper)
         if heading:
             name=heading.group(1)
-            if name in ALL_COMMODITIES:
+            if name.startswith("WEATHER_DERIV"):
+                # NCDEX PDF text extraction can wrap this heading across lines
+                # (WEATHER_DERIV / ATIVES_RAINCHENNAI). Reset immediately so
+                # its rank-1 row is never attributed to the preceding commodity.
+                commodity=None
+            elif name in ALL_COMMODITIES:
                 commodity=name if name in TARGETS else None
         m=re.search(r"(?<!\d)(10|[1-9])\s+([\d,]+)\s+([\d,]+)\s*$",line)
         if m and commodity:
