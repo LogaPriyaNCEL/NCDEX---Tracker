@@ -16,7 +16,7 @@ def parse_pdf(path):
     rows=[]; commodity=None
     for line in text.splitlines():
         upper=line.upper()
-        heading=re.match(r"^\\s*([A-Z0-9_]+)\\b",upper)
+        heading=re.match(r"^\s*([A-Z0-9_]+)\b",upper)
         if heading:
             name=heading.group(1)
             if name in ALL_COMMODITIES:
