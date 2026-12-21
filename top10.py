@@ -16,9 +16,11 @@ def parse_pdf(path):
     rows=[]; commodity=None
     for line in text.splitlines():
         upper=line.upper()
-        for key in TARGETS:
-            if re.search(r"\b"+key+r"\b",upper):
-                commodity=key; break
+        heading=re.match(r"^\\s*([A-Z0-9_]+)\\b",upper)
+        if heading:
+            name=heading.group(1)
+            if name in ALL_COMMODITIES:
+                commodity=name if name in TARGETS else None
         m=re.search(r"(?<!\d)(10|[1-9])\s+([\d,]+)\s+([\d,]+)\s*$",line)
         if m and commodity:
             rank=int(m.group(1)); long_qty=int(m.group(2).replace(",","")); short_qty=int(m.group(3).replace(",",""))
