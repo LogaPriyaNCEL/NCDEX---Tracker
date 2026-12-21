@@ -141,7 +141,7 @@ async function init(){
   $("#upd").textContent="Checked "+new Date(IDX.updated).toLocaleString("en-IN");
   $("#ds").innerHTML=IDX.datasets.map(d=>`<button class="pill" data-ds="${d.id}">${esc(d.name)}</button>`).join("");
   const mk=(sel,attr)=>IDX.commodities.map((c,i)=>`<button class="pill" ${attr}="${c.id}"><span class="dot" style="background:${COLORS[i%3]}"></span>${esc(c.name)}</button>`).join("");
-  $("#cm").innerHTML=mk("#cm","data-fcm"); $("#eddcm").innerHTML=mk("#eddcm","data-cm"); $("#tcm").innerHTML=IDX.commodities.map(c=>`<button class="pill" data-tcm="${c.id}">${esc(c.name)}</button>`).join("");
+  $("#cm").innerHTML=mk("#cm","data-fcm"); $("#eddcm").innerHTML=mk("#eddcm","data-cm"); $("#eddcm").querySelectorAll("[data-cm=PEPPER]").forEach(b=>b.remove()); $("#tcm").innerHTML=IDX.commodities.map(c=>`<button class="pill" data-tcm="${c.id}">${esc(c.name)}</button>`).join("");
   IDX.commodities.forEach(c=>state.cms.add(c.id)); state.tcm=IDX.commodities[0].id; state.fcm=IDX.commodities[0].id;
   $("#range").innerHTML=["1M","3M","6M","1Y","All"].map(r=>`<button class="pill" data-range="${r}">${r}</button>`).join("");
   document.body.addEventListener("click",e=>{
