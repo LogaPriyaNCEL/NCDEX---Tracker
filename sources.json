@@ -27,6 +27,14 @@
         "DHANIYA",
         "CORIANDER"
       ]
+    },
+    {
+      "id": "PEPPER",
+      "name": "Pepper",
+      "symbol": "PEPPER",
+      "keywords": [
+        "PEPPER"
+      ]
     }
   ],
   "datasets": [
@@ -140,6 +148,13 @@
         "Commodity Online"
       ],
       "extra_feeds": []
+    },
+    {
+      "id": "top10",
+      "name": "Top 10 client positions",
+      "type": "top10",
+      "enabled": true,
+      "days_back": 0
     }
   ]
 }
