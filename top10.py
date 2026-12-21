@@ -7,16 +7,16 @@ BASE="https://www.ncdex.com/downloads/Client_OI/pdf/Top%2010%20Trading%20Clients
 TARGETS={"JEERA":"JEERA","TURMERIC":"TURMERIC","CORIANDER":"CORIANDER","PEPPER":"PEPPER"}
 def parse_pdf(path):
     text="\n".join(p.extract_text() or "" for p in pdfplumber.open(path).pages)
-    dm=re.search(r"(\\d{1,2})-([A-Za-z]{3})-(\\d{4})",text)
+    dm=re.search(r"(\d{1,2})-([A-Za-z]{3})-(\d{4})",text)
     if not dm: return []
     report_date=dt.datetime.strptime(dm.group(0),"%d-%b-%Y").date().isoformat()
     rows=[]; commodity=None
     for line in text.splitlines():
         upper=line.upper()
         for key in TARGETS:
-            if re.search(r"\\b"+key+r"\\b",upper):
+            if re.search(r"\b"+key+r"\b",upper):
                 commodity=key; break
-        m=re.search(r"(?<!\\d)(10|[1-9])\\s+([\\d,]+)\\s+([\\d,]+)\\s*$",line)
+        m=re.search(r"(?<!\d)(10|[1-9])\s+([\d,]+)\s+([\d,]+)\s*$",line)
         if m and commodity:
             rank=int(m.group(1)); long_qty=int(m.group(2).replace(",","")); short_qty=int(m.group(3).replace(",",""))
             rows.append({"_date":report_date,"_commodity":commodity,"rank":rank,"long_qty":long_qty,"short_qty":short_qty})
