@@ -4,7 +4,7 @@ import datetime as dt, json, re
 from pathlib import Path
 import requests, pdfplumber
 BASE="https://www.ncdex.com/downloads/Client_OI/pdf/Top%2010%20Trading%20Clients%20In%20Order%20Of%20Maximum%20OI_{date}.pdf"
-TARGETS={"JEERA":"JEERA","TURMERIC":"TURMERIC","CORIANDER":"CORIANDER","PEPPER":"PEPPER"}
+TARGETS={"JEERA":"JEERA","TURMERIC":"TURMERIC","CORIANDER":"CORIANDER"}
 def parse_pdf(path):
     text="\n".join(p.extract_text() or "" for p in pdfplumber.open(path).pages)
     dm=re.search(r"(\d{1,2})-([A-Za-z]{3})-(\d{4})",text)
