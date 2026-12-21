@@ -331,7 +331,7 @@ function render(){
 
 
 function setupTop10(){
-  $("#top10cm").innerHTML=["JEERA","TURMERIC","CORIANDER","PEPPER"].map(c=>'<button class="pill" data-t10cm="'+c+'">'+c+'</button>').join("");
+  $("#top10cm").innerHTML=["JEERA","TURMERIC","CORIANDER"].map(c=>'<button class="pill" data-t10cm="'+c+'">'+c+'</button>').join("");
   $("#top10ranks").innerHTML=Array.from({length:10},(_,i)=>'<button class="pill" data-t10rank="'+(i+1)+'">'+(i+1)+'</button>').join("");
   $("#top10type").innerHTML=[["ALL","Long + Short + Net"],["LONG","Long OI"],["SHORT","Short OI"],["NET","Net position"]].map(x=>'<button class="pill" data-t10type="'+x[0]+'">'+x[1]+'</button>').join("");
   $("#top10range").innerHTML=["1M","3M","6M","1Y","All"].map(x=>'<button class="pill" data-t10range="'+x+'">'+x+'</button>').join("");
