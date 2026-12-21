@@ -27,14 +27,6 @@
         "DHANIYA",
         "CORIANDER"
       ]
-    },
-    {
-      "id": "PEPPER",
-      "name": "Pepper",
-      "symbol": "PEPPER",
-      "keywords": [
-        "PEPPER"
-      ]
     }
   ],
   "datasets": [
