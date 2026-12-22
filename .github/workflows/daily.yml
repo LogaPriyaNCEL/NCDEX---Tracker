@@ -32,7 +32,7 @@ jobs:
       - run: |
           git config user.name "ncdex-bot"
           git config user.email "bot@users.noreply.github.com"
-          git add data
+          git add data reports/edd
           if git diff --cached --quiet; then echo "No new data"; exit 0; fi
           git commit -m "Data update"
           for i in 1 2 3; do
